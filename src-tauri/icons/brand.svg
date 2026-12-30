@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100">
+  <title>Tesseracq Labs mark</title>
+  <rect width="100" height="100" rx="19" fill="#151513"/>
+  <g transform="translate(9 8.2) scale(.76) translate(50 50) skewX(-12) translate(-50 -50)" fill="#DFFF00">
+    <path d="M10 10 H 90 V 30 H 62 L 58 52 H 32 L 36 30 H 10 V 10 Z"/>
+    <path d="M28 58 H 54 L 50 80 H 90 V 100 H 20 L 28 58 Z"/>
+  </g>
+</svg>

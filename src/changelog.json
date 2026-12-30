@@ -1,0 +1,11 @@
+[
+  {
+    "version": "0.1.0",
+    "date": "2026-12-30",
+    "features": [
+      { "title": "Tesseracq Relay", "description": "A standalone Tesseracq Labs desktop workspace, based on Agentrium v1.47.1." },
+      { "title": "Local workspace", "description": "Use your existing coding CLIs without an app account. Cloud sync, analytics, remote crash reporting, and automatic app updates are disconnected." },
+      { "title": "Evidence in handoffs", "description": "Attach checks you actually ran and their results to the editable brief. Review and send it when the receiving agent is ready." }
+    ]
+  }
+]
