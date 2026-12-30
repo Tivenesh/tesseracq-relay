@@ -1,9 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { Modal } from './Modal';
 
 describe('Modal stacking', () => {
   afterEach(cleanup);
+
+  it('names a dialog from its shared header or its custom accessible label', () => {
+    const { rerender } = render(<Modal title="Session settings" showHeader onClose={() => {}}>content</Modal>);
+    expect(screen.getByRole('dialog', { name: 'Session settings' })).toBeTruthy();
+    rerender(<Modal ariaLabel="Command palette" onClose={() => {}}>content</Modal>);
+    expect(screen.getByRole('dialog', { name: 'Command palette' })).toBeTruthy();
+  });
 
   it('Escape closes only the topmost of two stacked modals', () => {
     const closeOuter = vi.fn();

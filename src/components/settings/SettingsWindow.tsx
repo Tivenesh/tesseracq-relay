@@ -95,22 +95,23 @@ export function SettingsWindow() {
   return (
     <Modal
       onClose={closeSettings}
+      ariaLabel="Settings"
       closeOn="click"
       dragControls={dragControls}
-      panelClassName="grid grid-rows-[40px_1fr] w-[92vw] max-w-[1040px] h-[80vh] max-h-[720px]"
+      panelClassName="grid grid-rows-[52px_minmax(0,1fr)] w-[92vw] max-w-[1080px] h-[84vh] max-h-[780px]"
     >
       <div
-        className="flex items-center justify-between px-3 border-b border-[var(--seam)] cursor-move select-none touch-none"
+        className="flex items-center justify-between px-5 border-b border-seam cursor-move select-none touch-none"
         onPointerDown={(event) => {
           if (event.button !== 0 || !(event.target instanceof Element)) return;
           if (event.target.closest('button, input, [data-no-drag]')) return;
           dragControls.start(event);
         }}
       >
-        <span className="text-text-primary text-[13px] font-semibold">Tesseracq Relay <span className="font-normal text-text-tertiary">/ Settings</span></span>
+        <span className="text-text-primary text-[13px] font-semibold">Settings <span className="ml-2 font-normal text-text-secondary">Tesseracq Relay</span></span>
         <button
           onClick={closeSettings}
-          className="p-1.5 rounded hover:bg-fill-hover text-text-tertiary transition-colors"
+          className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-fill-hover text-text-secondary hover:text-text-primary transition-colors"
           title="Close (Esc)"
           aria-label="Close settings"
         >
@@ -118,7 +119,7 @@ export function SettingsWindow() {
         </button>
       </div>
 
-      <div className="grid grid-cols-[212px_1fr] overflow-hidden">
+      <div className="grid grid-cols-[192px_minmax(0,1fr)] lg:grid-cols-[224px_minmax(0,1fr)] overflow-hidden">
         <SettingsNav
           active={active}
           onSelect={setActive}
@@ -127,10 +128,10 @@ export function SettingsWindow() {
           highlightedPages={highlightedPages}
         />
         {/* Keyed by section so switching sections starts at the top. */}
-        <div key={section.id} ref={scrollRef} className="overflow-y-auto px-7 py-6">
-          <header className="mb-5">
-            <h2 className="text-text-primary text-[length:var(--text-h2)] font-semibold">{section.label}</h2>
-            <p className="text-text-tertiary text-[12px] mt-1">{section.description}</p>
+        <div key={section.id} ref={scrollRef} className="overflow-y-auto px-6 py-7 lg:px-9">
+          <header className="mb-7">
+            <h2 className="text-text-primary text-[22px] tracking-tight font-semibold">{section.label}</h2>
+            <p className="text-text-secondary text-[12px] leading-relaxed mt-1.5">{section.description}</p>
           </header>
           <Suspense fallback={<div className="text-text-tertiary text-[12px]">Loading…</div>}>
             <PageHeaderModeContext.Provider value={headerMode}>

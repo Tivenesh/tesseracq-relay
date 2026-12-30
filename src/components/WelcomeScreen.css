@@ -1,0 +1,89 @@
+.relay-home {
+  position: absolute;
+  inset: 0;
+  overflow: auto;
+  display: flex;
+  container: relay-home / inline-size;
+  padding: clamp(26px, 6vh, 72px) 32px;
+  color: rgb(var(--text-primary));
+  background: var(--elevation-0);
+}
+.relay-home-content { width: 100%; max-width: 800px; margin: auto; transform: translateY(-16px); }
+.relay-home-heading { position: relative; min-height: 180px; display: flex; align-items: center; margin-bottom: 26px; }
+.relay-home-heading-copy { position: relative; z-index: 1; }
+.relay-home h1 { margin: 0; font-size: clamp(34px, 6cqi, 47px); line-height: 1.12; font-weight: 550; letter-spacing: -.045em; }
+.relay-home-ribbon { position: absolute; width: 46%; height: auto; top: 8px; right: -16px; color: var(--accent-label, var(--accent-primary)); pointer-events: none; }
+.relay-home-composer { border: 1px solid var(--seam-strong); border-radius: 15px; background: var(--elevation-1); box-shadow: 0 8px 24px rgb(0 0 0 / .08), inset 0 1px 0 var(--edge-light); }
+.relay-home-composer:focus-within { border-color: var(--border-focus); }
+.relay-home-composer textarea { display: block; width: 100%; min-height: 119px; max-height: 260px; resize: vertical; background: transparent; padding: 23px 24px 10px; border: 0; outline: none; color: rgb(var(--text-primary)); font: inherit; font-size: 15px; line-height: 1.6; }
+.relay-home-composer textarea::placeholder { color: rgb(var(--text-tertiary)); opacity: 1; }
+.relay-home-composer-bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 14px 14px 18px; }
+.relay-home-context { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.relay-home-folder, .relay-home-agent { display: flex; align-items: center; gap: 8px; height: 34px; min-width: 0; border-radius: 6px; color: rgb(var(--text-secondary)); font-size: 12px; }
+.relay-home-folder { padding: 0 5px; max-width: 230px; }
+.relay-home-folder span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.relay-home-folder > svg, .relay-home-agent > svg { flex-shrink: 0; }
+.relay-home-folder:hover, .relay-home-agent:hover { background: var(--fill-hover); color: rgb(var(--text-primary)); }
+.relay-home-context-seam { height: 16px; width: 1px; background: var(--seam-strong); flex-shrink: 0; }
+.relay-home-agent { position: relative; padding: 0 4px; flex-shrink: 0; }
+.relay-home-agent select { appearance: none; width: 110px; border: 0; outline: none; background: transparent; color: rgb(var(--text-primary)); font-size: 12px; padding: 8px 12px 8px 0; cursor: pointer; text-overflow: ellipsis; }
+.relay-home-agent option { color: rgb(var(--text-primary)); background: var(--elevation-2); }
+.relay-home-agent > svg:last-child { position: absolute; right: 4px; pointer-events: none; }
+.relay-home-submit { display: flex; align-items: center; justify-content: center; gap: 16px; height: 36px; padding: 0 14px; flex-shrink: 0; border-radius: 7px; background: var(--accent-primary); color: var(--accent-foreground, #151515); font-size: 12px; line-height: 1; font-weight: 650; }
+.relay-home-submit:hover:not(:disabled) { background: var(--accent-secondary); }
+.relay-home-submit:disabled { opacity: 1; background: color-mix(in srgb, var(--accent-primary) 75%, var(--elevation-1)); cursor: default; }
+.relay-home button:focus-visible, .relay-home-agent:focus-within { outline: 2px solid var(--accent-label, var(--accent-primary)); outline-offset: 3px; }
+.relay-home-error { font-size: 12px; color: var(--error); margin-top: 10px; }
+.relay-home-shortcuts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin-top: 32px; }
+.relay-home-shortcuts button { display: flex; align-items: center; gap: 10px; min-height: 43px; padding: 0 12px; border: 1px solid var(--seam); border-radius: 8px; color: rgb(var(--text-secondary)); text-align: left; font-size: 12px; }
+.relay-home-shortcuts button > svg { flex-shrink: 0; }
+.relay-home-shortcuts button > svg:last-child { margin-left: auto; color: rgb(var(--text-tertiary)); }
+.relay-home-shortcuts button:hover { border-color: var(--seam-strong); color: rgb(var(--text-primary)); background: var(--fill-hover); }
+.relay-home-projects { margin-top: 35px; }
+.relay-home-section-heading { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.relay-home-section-heading h2 { margin: 0; font-size: 12px; font-weight: 550; color: rgb(var(--text-secondary)); }
+.relay-home-section-heading > span { color: rgb(var(--text-tertiary)); font-size: 10px; }
+.relay-home-project { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 42px; padding: 8px 3px; text-align: left; border-bottom: 1px solid var(--seam); color: rgb(var(--text-tertiary)); }
+.relay-home-project:hover { background: var(--fill-hover); }
+.relay-home-project-name { font-size: 12px; color: rgb(var(--text-primary)); overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 35%; }
+.relay-home-project-path { margin-left: auto; font-family: var(--font-mono, monospace); font-size: 10px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; max-width: 50%; }
+.relay-home-project > svg { flex-shrink: 0; }
+@container relay-home (max-width: 640px) {
+  .relay-home-ribbon { right: -8px; top: 12px; width: 44%; }
+  .relay-home-folder { max-width: 170px; }
+  .relay-home-composer-bar { padding-left: 13px; gap: 8px; }
+  .relay-home-context { gap: 8px; }
+  .relay-home-submit { gap: 10px; }
+}
+@media (max-height: 760px) {
+  .relay-home { padding-top: 26px; padding-bottom: 26px; }
+  .relay-home-content { transform: none; }
+  .relay-home-heading { min-height: 180px; margin-bottom: 20px; }
+  .relay-home-shortcuts { margin-top: 24px; }
+  .relay-home-projects { margin-top: 26px; }
+}
+@container relay-home (max-width: 520px) {
+  .relay-home h1 { font-size: 36px; }
+  .relay-home-ribbon { opacity: .65; width: 42%; top: 30px; }
+  .relay-home-composer-bar { flex-wrap: wrap; }
+  .relay-home-context { flex: 1; }
+  .relay-home-shortcuts { gap: 6px; }
+  .relay-home-shortcuts button { gap: 7px; padding-inline: 9px; }
+  .relay-home-shortcuts button > svg:last-child { display: none; }
+}
+@container relay-home (max-width: 400px) {
+  .relay-home-heading { min-height: 206px; align-items: flex-start; padding-top: 8px; margin-bottom: 12px; }
+  .relay-home h1 { font-size: 31px; }
+  .relay-home-ribbon { top: 86px; width: 72%; opacity: .7; }
+  .relay-home-composer textarea { padding: 17px 16px 8px; font-size: 13px; }
+  .relay-home-composer-bar { display: grid; grid-template-columns: minmax(0, 1fr); padding: 8px 12px 12px; gap: 12px; }
+  .relay-home-context { flex-wrap: wrap; gap: 4px; }
+  .relay-home-context-seam { display: none; }
+  .relay-home-folder { max-width: 100%; width: 100%; }
+  .relay-home-submit { width: 100%; justify-content: space-between; }
+  .relay-home-shortcuts { grid-template-columns: minmax(0, 1fr); margin-top: 18px; }
+  .relay-home-shortcuts button { min-height: 38px; }
+  .relay-home-shortcuts button > svg:last-child { display: block; }
+  .relay-home-project-path, .relay-home-section-heading > span { display: none; }
+  .relay-home-project-name { max-width: none; flex: 1; }
+}

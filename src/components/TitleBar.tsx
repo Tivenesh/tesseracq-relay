@@ -78,6 +78,8 @@ export function TitleBar() {
   const [checkoutTarget, setCheckoutTarget] = useState<string | null>(null);
   const [branchFilter, setBranchFilter] = useState('');
   const branchMenuRef = useRef<HTMLDivElement>(null);
+  const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const viewMenuRef = useRef<HTMLDetailsElement>(null);
   // Session identity + actions live in this row (no second header strip).
   const showSession = useSessionHeaderVisible();
   // Measured on the row, not the window: the sidebar resizes independently.
@@ -88,11 +90,27 @@ export function TitleBar() {
   const projectAsDot = showSession && toolbarWidth !== null && toolbarWidth < DOT_ONLY_BELOW;
 
   const active = activeTerminalId ? terminals.get(activeTerminalId) : null;
+  const hasActiveSession = Boolean(active);
   const gitInfo = activeTerminalId ? gitInfoCache.get(activeTerminalId) : null;
   const breadcrumb = useMemo(
     () => pickBreadcrumb(active?.config.working_directory),
     [active?.config.working_directory]
   );
+
+  useEffect(() => {
+    if (hasActiveSession) {
+      setViewMenuOpen(false);
+      return;
+    }
+    if (!viewMenuOpen) return;
+    const closeOutside = (event: PointerEvent) => {
+      if (event.target instanceof Node && !viewMenuRef.current?.contains(event.target)) {
+        setViewMenuOpen(false);
+      }
+    };
+    document.addEventListener('pointerdown', closeOutside);
+    return () => document.removeEventListener('pointerdown', closeOutside);
+  }, [viewMenuOpen, hasActiveSession]);
 
   const openBranchMenu = useCallback(async () => {
     if (!active?.config.working_directory) return;
@@ -183,7 +201,7 @@ export function TitleBar() {
           appWindow.startDragging();
         }
       }}
-      className="absolute inset-x-0 top-0 z-20 h-[var(--h-toolbar)] flex items-center justify-between gap-2 px-1.5 drag-region select-none"
+      className="absolute inset-x-0 top-0 z-20 h-[var(--h-toolbar)] flex items-center justify-between gap-2 pl-4 drag-region select-none"
       data-toolbar
     >
       {/* Leading: window controls + brand only while the sidebar (their
@@ -201,7 +219,7 @@ export function TitleBar() {
         <div className="flex items-center h-8 min-w-0">
         {/* Project breadcrumb - static status display, not a control (user
             decision: no click target, no chevron). */}
-        <Tooltip label={active?.config.working_directory || 'No active session'}>
+        {active && <Tooltip label={active.config.working_directory || 'No working folder'}>
         <div className={`flex items-center gap-1.5 h-7 pl-2 pr-2 max-w-[360px] cursor-default select-none ${
           // The session name outranks the project name when space runs out.
           projectAsDot ? 'flex-shrink-0' : showSession ? 'min-w-[72px] flex-shrink-[100]' : 'min-w-0 flex-shrink'
@@ -223,7 +241,8 @@ export function TitleBar() {
             </span>
           )}
         </div>
-        </Tooltip>
+        </Tooltip>}
+        {!active && sidebarOpen && <span className="text-[12px] text-text-tertiary">Workspace</span>}
 
         {showSession && <SessionIdentity />}
 
@@ -350,7 +369,41 @@ export function TitleBar() {
       {/* Trailing: panels, app tools, caption buttons. Carries its own band so
           no word is cut by the gap between the content card and an open
           Inspector, which this group can straddle. */}
-      <div className="toolbar-band flex items-center gap-1.5 h-full pl-2 no-drag flex-shrink-0">
+      <div className="toolbar-band flex items-center gap-2 h-full pl-2 no-drag flex-shrink-0">
+
+        <Tooltip label="Search commands" shortcut="Ctrl+P">
+          <button onClick={() => useAppStore.getState().openCommandPalette()} aria-label="Search commands" aria-keyshortcuts="Control+P" className="toolbar-command">
+            <SearchIcon size={14} strokeWidth={1.75} />
+            {!active && <><span>Commands</span><kbd>Ctrl P</kbd></>}
+          </button>
+        </Tooltip>
+
+        <details
+          ref={viewMenuRef}
+          className={`toolbar-views ${active ? 'toolbar-views-inline' : ''}`}
+          open={hasActiveSession || viewMenuOpen}
+          onKeyDown={(event) => {
+            if (event.key === 'Escape' && !active) {
+              event.preventDefault();
+              setViewMenuOpen(false);
+              event.currentTarget.querySelector('summary')?.focus();
+            }
+          }}
+        >
+          <summary
+            aria-label="View options"
+            className="toolbar-view-summary"
+            onClick={(event) => {
+              event.preventDefault();
+              if (!active) setViewMenuOpen((open) => !open);
+            }}
+          >
+            <PanelRight size={14} strokeWidth={1.75} /><span>View</span><ChevronDown size={11} />
+          </summary>
+          {(hasActiveSession || viewMenuOpen) && <div
+            className="toolbar-view-content"
+            data-browser-overlay={!active ? '' : undefined}
+          >
 
         {/* Independent on/off panels: an open one is underlined on the band's
             hairline (`.toolbar-toggle` in index.css). Words while there is
@@ -369,17 +422,18 @@ export function TitleBar() {
               aria-pressed={browserOpen}
               className="toolbar-toggle"
             >
-              {compact ? <Globe size={15} strokeWidth={1.75} /> : <span className="toolbar-toggle-label">Browser</span>}
+              {(!active || compact) && <Globe size={15} strokeWidth={1.75} />}{(!active || !compact) && <span className="toolbar-toggle-label">Browser</span>}
             </button>
           </Tooltip>
           <Tooltip label={gridCount > 0 ? `Toggle Grid View (${gridCount} in grid)` : 'Toggle Grid View'} shortcut="Ctrl+G">
             <button
               onClick={toggleGridMode}
               aria-label="Toggle Grid View"
+              aria-keyshortcuts="Control+G"
               aria-pressed={gridMode}
               className="toolbar-toggle"
             >
-              {compact ? <LayoutGrid size={15} strokeWidth={1.75} /> : <span className="toolbar-toggle-label">Grid</span>}
+              {(!active || compact) && <LayoutGrid size={15} strokeWidth={1.75} />}{(!active || !compact) && <span className="toolbar-toggle-label">Grid</span>}
               {gridCount > 0 && <span className="toolbar-toggle-count">{gridCount}</span>}
             </button>
           </Tooltip>
@@ -390,14 +444,16 @@ export function TitleBar() {
               aria-pressed={inspectorOpen}
               className="toolbar-toggle"
             >
-              {compact ? <PanelRight size={15} strokeWidth={1.75} /> : <span className="toolbar-toggle-label">Inspector</span>}
+              {(!active || compact) && <PanelRight size={15} strokeWidth={1.75} />}{(!active || !compact) && <span className="toolbar-toggle-label">Inspector</span>}
             </button>
           </Tooltip>
         </div>
 
         <div className="toolbar-group h-8 px-0.5">
           <ThemeToggle />
-            </div>
+        </div>
+          </div>}
+        </details>
 
         {!isMac && (
           <>

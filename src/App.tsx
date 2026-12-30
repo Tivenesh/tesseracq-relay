@@ -904,8 +904,8 @@ function App() {
   // flash before the splash video mounts.
   if (showSetup === null) {
     return (
-      <div className="h-screen w-screen bg-[#0a0a12] flex items-center justify-center">
-        <div className="text-white/35 text-sm">Loading…</div>
+      <div className="h-screen w-screen bg-elevation-0 flex items-center justify-center">
+        <div className="text-text-secondary text-sm">Opening workspace…</div>
       </div>
     );
   }
@@ -972,16 +972,12 @@ function App() {
             )}
           </AnimatePresence>
 
-          {/* Concentric Toolbar band: the sidebar slab and the content cards
-              sit --inset-window from the window edge and from each other, and
-              their radius is the window radius minus that inset, so every
-              corner nests. TitleBar is one row positioned over the solid
-              --h-toolbar band at the top of the cards on the right. */}
-          <div className="flex-1 flex overflow-hidden gap-[var(--inset-window)] p-[var(--inset-window)]">
+          {/* Connected native panels share one canvas and thin separators. */}
+          <div className="flex-1 flex min-h-0 overflow-hidden">
             <AnimatePresence mode="wait">
               {sidebarOpen && (
                 <div
-                  className="h-full overflow-hidden rounded-[var(--radius-card)] shadow-elevation-3 sidebar-slab flex flex-col transition-all duration-200 ease-out"
+                  className="h-full overflow-hidden sidebar-slab flex flex-col"
                   style={{ width: sidebarCollapsed ? 'var(--w-rail)' : sidebarWidth, flexShrink: 0 }}
                 >
                   <SidebarWindowHeader collapsed={sidebarCollapsed} />
@@ -995,8 +991,8 @@ function App() {
               <SidebarResizeHandle width={sidebarWidth} onWidthChange={setSidebarWidth} />
             )}
 
-            <div className="relative flex-1 flex gap-[var(--inset-window)] min-w-0">
-              <main className="flex-1 flex flex-col overflow-hidden rounded-[var(--radius-card)] bg-elevation-0 shadow-elevation-3 ring-1 ring-inset ring-seam min-w-0">
+            <div className="relative flex-1 flex min-w-0">
+              <main className="flex-1 flex flex-col overflow-hidden bg-elevation-0 min-w-0">
                 {/* Solid toolbar band; TitleBar's controls sit on it, and the
                     content starts below its hairline. */}
                 <div className="toolbar-band h-[var(--h-toolbar)] flex-shrink-0" aria-hidden />
@@ -1009,8 +1005,8 @@ function App() {
               <AnimatePresence mode="wait">
                 {(changesOpen || workspacesOpen || hintsOpen || (learnOpen && learnEnabled)) && (
                   <div
-                    className="h-full overflow-hidden rounded-[var(--radius-card)] shadow-elevation-3 material-lens flex flex-col transition-all duration-150 ease-out"
-                    style={{ width: 400 }}
+                    className="shell-inspector h-full overflow-hidden material-lens flex flex-col shrink-0 border-l border-seam-strong"
+                    style={{ width: 'min(360px, 38vw)' }}
                   >
                     <div className="toolbar-band h-[var(--h-toolbar)] flex-shrink-0" aria-hidden />
                     <div className="flex-1 min-h-0">

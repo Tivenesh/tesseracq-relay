@@ -5,18 +5,16 @@ import {
 import { NAV_SECTIONS, type NavSectionId } from './index';
 import { SettingsSearch } from './SettingsSearch';
 
-// Solid tile per section (System Settings style). These are fixed brand-neutral
-// hues, not the user accent, so the sidebar reads the same under any accent.
-const SECTION_ICONS: Record<NavSectionId, { icon: LucideIcon; color: string }> = {
-  general:         { icon: SlidersHorizontal, color: '#0A84FF' },
-  terminal:        { icon: TerminalSquare,    color: '#30B0C7' },
-  editor:          { icon: Code2,             color: '#5E5CE6' },
-  agents:          { icon: Sparkles,          color: '#FF9500' },
-  git:             { icon: GitBranch,         color: '#FF3B30' },
-  tools:           { icon: Wrench,            color: '#8E8E93' },
-  notifications:   { icon: Bell,              color: '#FF2D55' },
-  keymap:          { icon: Keyboard,          color: '#636366' },
-  'privacy-about': { icon: ShieldCheck,       color: '#34C759' },
+const SECTION_ICONS: Record<NavSectionId, LucideIcon> = {
+  general: SlidersHorizontal,
+  terminal: TerminalSquare,
+  editor: Code2,
+  agents: Sparkles,
+  git: GitBranch,
+  tools: Wrench,
+  notifications: Bell,
+  keymap: Keyboard,
+  'privacy-about': ShieldCheck,
 };
 
 interface Props {
@@ -30,14 +28,12 @@ interface Props {
 
 export function SettingsNav({ active, onSelect, query, onQueryChange, highlightedPages }: Props) {
   return (
-    // Darker translucent zone over the sheet material - structure via material
-    // weight, not a second stacked surface.
-    <nav aria-label="Settings sections" className="bg-black/15 border-r border-[var(--seam)] overflow-y-auto px-2 py-2.5 text-[12.5px]">
-      <div className="mb-2.5" data-no-drag>
+    <nav aria-label="Settings sections" className="bg-elevation-0 border-r border-seam overflow-y-auto px-3 py-4 text-[12.5px]">
+      <div className="mb-5" data-no-drag>
         <SettingsSearch value={query} onChange={onQueryChange} />
       </div>
       {NAV_SECTIONS.map((section) => {
-        const { icon: Icon, color } = SECTION_ICONS[section.id];
+        const Icon = SECTION_ICONS[section.id];
         const isActive = active === section.id;
         const matchCount = highlightedPages
           ? section.pages.filter((p) => highlightedPages.has(p)).length
@@ -48,21 +44,20 @@ export function SettingsNav({ active, onSelect, query, onQueryChange, highlighte
             key={section.id}
             onClick={() => onSelect(section.id)}
             aria-current={isActive ? 'page' : undefined}
-            className={`w-full flex items-center gap-2.5 px-2 py-[5px] rounded-md text-left transition-[background-color,color,opacity] ${
+            className={`w-full flex items-center gap-2.5 px-2.5 min-h-[36px] mb-1 rounded-lg text-left transition-[background-color,color,opacity] ${
               isActive
-                ? 'bg-accent-primary/18 text-text-primary'
+                ? 'bg-elevation-3 text-text-primary font-medium'
                 : 'text-text-secondary hover:bg-fill-hover hover:text-text-primary'
             } ${dimmed ? 'opacity-40' : ''}`}
           >
             <span
-              className="w-[18px] h-[18px] rounded-[5px] grid place-items-center flex-none text-white"
-              style={{ background: color }}
+              className={`w-[18px] h-[18px] grid place-items-center flex-none ${isActive ? 'text-text-primary' : 'text-text-secondary'}`}
             >
-              <Icon size={11} strokeWidth={2.25} />
+              <Icon size={15} strokeWidth={1.75} />
             </span>
             <span className="flex-1 truncate">{section.label}</span>
             {matchCount > 0 && (
-              <span className="text-[10px] tabular-nums px-1.5 rounded-full bg-yellow-400/20 text-text-primary">
+              <span className="text-[10px] tabular-nums px-1.5 rounded-md bg-fill-active text-text-primary">
                 {matchCount}
               </span>
             )}

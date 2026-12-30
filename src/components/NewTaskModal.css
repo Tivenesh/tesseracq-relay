@@ -1,0 +1,11 @@
+.relay-new-task-panel { max-height: calc(100vh - 48px); overflow-y: auto; }
+.relay-new-task { color: rgb(var(--text-primary)); }
+.relay-new-task input, .relay-new-task select { min-width: 0; }
+.relay-new-task input[type="checkbox"] { accent-color: var(--accent-primary); }
+.relay-new-task label, .relay-new-task legend { line-height: 1.55; }
+.relay-new-task-footer { border-top: 1px solid var(--seam); padding-top: 18px; margin-top: 2px; }
+.relay-new-task button:focus-visible { outline: 2px solid var(--accent-label, var(--accent-primary)); outline-offset: 3px; }
+@media (max-height: 760px) {
+  .relay-new-task { gap: 12px; padding: 18px 22px; }
+  .relay-new-task-footer { padding-top: 13px; }
+}

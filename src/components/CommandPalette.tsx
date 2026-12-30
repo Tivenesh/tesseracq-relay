@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, useMemo } from 'react';
-import { motion } from 'framer-motion';
+import { Modal } from './ui/Modal';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../store/appStore';
 import { useTerminalStore } from '../store/terminalStore';
@@ -82,10 +82,10 @@ function ChipButton({
       type="button"
       onClick={onClick}
       aria-pressed={active}
-      className={`inline-flex items-center gap-1.5 h-6 px-2 rounded-full text-[11px] transition-colors whitespace-nowrap ${
+      className={`inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md text-[11px] transition-colors whitespace-nowrap ${
         active
-          ? 'bg-accent-primary text-white'
-          : 'bg-elevation-2 text-text-secondary hover:bg-elevation-3 hover:text-text-primary'
+          ? 'bg-elevation-3 text-text-primary font-medium'
+          : 'text-text-secondary hover:bg-fill-hover hover:text-text-primary'
       }`}
     >
       <Icon size={11} strokeWidth={2} />
@@ -362,7 +362,7 @@ export function CommandPalette() {
 
   useEffect(() => {
     setSelectedIndex(0);
-  }, [query]);
+  }, [query, activeSourceId]);
 
   // Record frecency before running, so the next open reflects this use.
   const runItem = (item: PaletteItem) => {
@@ -384,9 +384,7 @@ export function CommandPalette() {
       setActiveSourceId(ids[nextIdx]);
       return;
     }
-    if (e.key === 'Escape') {
-      closeCommandPalette();
-    } else if (e.key === 'ArrowDown') {
+    if (e.key === 'ArrowDown') {
       e.preventDefault();
       setSelectedIndex(i => Math.min(i + 1, flatItems.length - 1));
     } else if (e.key === 'ArrowUp') {
@@ -412,43 +410,36 @@ export function CommandPalette() {
       case 'commands': return 'Search commands...';
       case 'terminals': return 'Search terminals...';
       case 'snippets': return 'Search snippets...';
-      default: return 'Search commands, terminals, snippets...  (> cmds  @ terms  # snips)';
+      default: return 'Search commands, sessions and snippets…';
     }
   }, [prefixMode]);
 
   let flatIndex = 0;
 
   return (
-    <div
-      className="fixed inset-0 bg-black/50 z-50"
-      onDoubleClick={closeCommandPalette}
+    <Modal
+      onClose={closeCommandPalette}
+      closeOn="doubleClick"
+      ariaLabel="Command palette"
+      panelClassName="w-full max-w-[640px] max-h-[calc(100vh-64px)] flex flex-col"
     >
-      <motion.div
-        initial={{ opacity: 0, scale: 0.97, y: -10 }}
-        animate={{
-          opacity: 1,
-          scale: 1,
-          y: 0,
-          transition: { type: 'spring', bounce: 0, duration: 0.3, opacity: { duration: 0.15, ease: 'easeOut' } },
-        }}
-        exit={{ opacity: 0, scale: 0.97, y: -8, transition: { duration: 0.12, ease: 'easeOut' } }}
-        className="mx-auto mt-[15vh] w-full max-w-[550px]"
-        onDoubleClick={(e) => e.stopPropagation()}
-      >
-        {/* Spotlight-style glass panel */}
-        <div className="material-overlay rounded-xl overflow-hidden">
           {/* Search Input */}
-          <div className="p-3 border-b border-border">
+          <div className="p-4 border-b border-seam shrink-0">
             <div className="relative flex items-center">
-              <Search size={14} className="absolute left-3 text-text-tertiary" />
+              <Search size={17} className="absolute left-3 text-text-secondary" />
               <input
                 ref={inputRef}
                 type="text"
+                role="combobox"
+                aria-label="Search commands, sessions and snippets"
+                aria-expanded="true"
+                aria-controls="relay-palette-results"
+                aria-activedescendant={flatItems[selectedIndex] ? `palette-result-${flatItems[selectedIndex].id}` : undefined}
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={handleKeyDown}
                 placeholder={placeholder}
-                className="w-full bg-elevation-2 ring-1 ring-border-light rounded-lg h-10 pl-9 pr-3 text-text-primary text-[13px] focus:outline-none focus:ring-border-focus transition-all placeholder:text-text-tertiary"
+                className="w-full bg-elevation-0 border border-seam-strong rounded-lg h-11 pl-10 pr-3 text-text-primary text-[14px] focus:outline-none focus:border-[var(--accent-label)] transition-colors placeholder:text-text-tertiary"
               />
             </div>
           </div>
@@ -457,7 +448,7 @@ export function CommandPalette() {
           <div
             role="group"
             aria-label="Filter by source"
-            className="px-3 pt-2 pb-2 flex items-center gap-1 border-b border-border overflow-x-auto scrollbar-none"
+            className="px-4 py-2.5 flex shrink-0 items-center gap-1 border-b border-seam overflow-x-auto scrollbar-none"
           >
             <ChipButton
               label="All"
@@ -494,10 +485,10 @@ export function CommandPalette() {
           </div>
 
           {/* Results */}
-          <div ref={listRef} className="max-h-[50vh] overflow-y-auto p-1.5">
+          <div id="relay-palette-results" role="listbox" aria-label="Results" ref={listRef} className="max-h-[50vh] min-h-0 overflow-y-auto p-2">
             {grouped.map((group) => (
               <div key={group.category}>
-                <div className="px-2.5 py-1.5 text-text-tertiary text-[10px] font-semibold uppercase tracking-widest">
+                <div className="px-3 pt-3 pb-2 text-text-secondary text-[10px] font-medium uppercase tracking-widest">
                   {group.category}
                 </div>
                 {group.items.map((item) => {
@@ -506,11 +497,14 @@ export function CommandPalette() {
                   return (
                     <div
                       key={item.id}
+                      id={`palette-result-${item.id}`}
+                      role="option"
+                      aria-selected={selectedIndex === idx}
                       data-index={idx}
                       onClick={() => runItem(item)}
-                      className={`flex items-center gap-3 px-3 py-2 rounded-lg cursor-pointer transition-colors ${
+                      className={`flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${
                         selectedIndex === idx
-                          ? 'bg-accent-primary/12 text-text-primary'
+                          ? 'bg-elevation-3 text-text-primary'
                           : 'hover:bg-fill-hover text-text-secondary'
                       }`}
                     >
@@ -518,7 +512,7 @@ export function CommandPalette() {
                         <div className="relative shrink-0">
                           <Icon
                             size={14}
-                            className={selectedIndex === idx ? 'text-accent-primary' : 'text-text-tertiary'}
+                            className={selectedIndex === idx ? 'text-text-primary' : 'text-text-secondary'}
                           />
                           {item.statusColor && (
                             <span
@@ -529,19 +523,20 @@ export function CommandPalette() {
                         </div>
                       )}
                       <div className="flex-1 min-w-0">
-                        <p className="text-[12px] font-medium truncate">
+                        <p className="text-[13px] font-medium truncate">
                           <HighlightedText
                             text={item.label}
                             positions={positionsMap.get(item.id)?.label ?? []}
                           />
                         </p>
-                        <p className="text-text-tertiary text-[11px] truncate">
+                        <p className="text-text-secondary text-[11px] mt-0.5 truncate">
                           <HighlightedText
                             text={item.description}
                             positions={positionsMap.get(item.id)?.desc ?? []}
                           />
                         </p>
                       </div>
+                      {item.shortcut && <kbd className="hidden sm:block shrink-0 rounded border border-seam px-1.5 py-0.5 text-[10px] font-mono text-text-secondary">{item.shortcut}</kbd>}
                     </div>
                   );
                 })}
@@ -555,8 +550,10 @@ export function CommandPalette() {
             )}
           </div>
 
-        </div>
-      </motion.div>
-    </div>
+          <div className="flex shrink-0 items-center justify-between gap-3 border-t border-seam px-5 py-3 text-[11px] text-text-secondary">
+            <span><kbd className="font-mono">↑ ↓</kbd> to navigate <span className="mx-2">·</span><kbd className="font-mono">Enter</kbd> to open</span>
+            <span><kbd className="font-mono">Esc</kbd> to close</span>
+          </div>
+    </Modal>
   );
 }

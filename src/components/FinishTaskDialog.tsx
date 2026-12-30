@@ -10,6 +10,7 @@ import { terminalsInWorktree } from '../lib/worktreeTerminals';
 import { useTerminalStore } from '../store/terminalStore';
 import { toast } from '../store/toastStore';
 import { Modal } from './ui/Modal';
+import { Button } from './ui/Button';
 
 async function closeTerminals(ids: string[]) {
   for (const id of ids) {
@@ -147,13 +148,13 @@ export function FinishTaskDialog() {
         : confirmedDiscard ? `Discard ${status?.ahead ?? 0} commit(s)` : 'Discard task';
 
   return (
-    <Modal title="Finish task" showHeader onClose={() => { if (!busy) closeDialog(); }} panelClassName="w-full max-w-xl max-h-[90vh] overflow-y-auto">
-      <div className="p-4 flex flex-col gap-4 text-[13px]">
-        <div className="flex items-center gap-2 text-text-secondary">
-          <GitBranch size={14} className="text-purple-400" />
-          <span className="font-mono text-text-primary">{task.branch}</span>
+    <Modal title="Finish task" icon={<GitMerge size={16} className="text-text-secondary" />} showHeader onClose={() => { if (!busy) closeDialog(); }} panelClassName="w-full max-w-[680px] max-h-[calc(100vh-48px)] flex flex-col">
+      <div className="p-6 flex flex-col gap-5 text-[13px] overflow-y-auto min-h-0">
+        <div className="flex flex-wrap items-center gap-2 rounded-xl border border-seam bg-elevation-2 p-3.5 text-text-secondary">
+          <GitBranch size={14} className="shrink-0 text-text-secondary" />
+          <span className="font-mono text-[12px] text-text-primary break-all">{task.branch}</span>
           <span>into</span>
-          <span className="font-mono text-text-primary">{task.baseBranch}</span>
+          <span className="font-mono text-[12px] text-text-primary break-all">{task.baseBranch}</span>
           {status && (
             <span className="ml-auto text-[12px] tabular-nums">
               {status.ahead} ahead, {status.behind} behind
@@ -173,9 +174,9 @@ export function FinishTaskDialog() {
             <div className="flex gap-2">
               <input aria-label="Commit message" value={commitMessage} onChange={(e) => setCommitMessage(e.target.value)} disabled={busy}
                 className="flex-1 bg-elevation-0 text-text-primary text-[12px] px-2 py-1 rounded ring-1 ring-border-light" />
-              <button onClick={commit} disabled={busy || !commitMessage.trim()} className="px-3 py-1 rounded bg-accent-primary text-white text-[12px] disabled:opacity-50">
+              <Button size="sm" onClick={commit} disabled={busy || !commitMessage.trim()}>
                 Commit all
-              </button>
+              </Button>
             </div>
           </section>
         )}
@@ -190,14 +191,14 @@ export function FinishTaskDialog() {
                 <div className="flex gap-1" role="radiogroup" aria-label="Merge mode">
                   {(['squash', 'fast-forward'] as const).map((m) => (
                     <button key={m} type="button" role="radio" aria-checked={mode === m} onClick={() => setMode(m)}
-                      className={`px-2.5 py-1 rounded-md text-[12px] ${mode === m ? 'bg-accent-primary text-white' : 'bg-fill-hover text-text-secondary'}`}>
+                      className={`px-3 py-1.5 border rounded-lg text-[12px] ${mode === m ? 'bg-elevation-3 border-seam-strong text-text-primary' : 'bg-elevation-2 border-seam text-text-secondary hover:bg-fill-hover'}`}>
                       {m === 'squash' ? 'Squash' : 'Fast-forward'}
                     </button>
                   ))}
                 </div>
                 {mode === 'squash' && (
                   <textarea aria-label="Squash commit message" value={message} onChange={(e) => setMessage(e.target.value)} rows={5}
-                    className="w-full p-2 rounded-md bg-elevation-0 ring-1 ring-border-light text-text-primary font-mono text-[12px] resize-y" />
+                    className="w-full p-3 rounded-lg bg-elevation-0 border border-seam-strong text-text-primary font-mono text-[12px] leading-relaxed resize-y" />
                 )}
               </div>
             )}
@@ -216,19 +217,19 @@ export function FinishTaskDialog() {
         )}
         {error && <p role="alert" className="text-[12px] text-error whitespace-pre-wrap">{error}</p>}
 
-        <div className="flex items-center justify-end gap-2">
-          {closeAfter && (
-            <button disabled={busy} onClick={closeSessionOnly} className="mr-auto px-3 py-1.5 text-text-secondary text-[12px]">
-              Close session, keep worktree
-            </button>
-          )}
-          <button disabled={busy} onClick={closeDialog} className="px-3 py-1.5 text-text-secondary">Cancel</button>
-          <button disabled={busy || !status || !!blockReason} onClick={confirm}
-            className={`px-4 py-1.5 rounded-lg text-white disabled:opacity-50 ${choice === 'discard' ? 'bg-error' : 'bg-accent-primary'}`}>
-            {busy ? 'Working...' : primaryLabel}
-          </button>
-        </div>
       </div>
+        <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-seam px-6 py-4">
+          {closeAfter && (
+            <Button variant="ghost" disabled={busy} onClick={closeSessionOnly} className="mr-auto text-[12px]">
+              Close session, keep worktree
+            </Button>
+          )}
+          <Button variant="ghost" disabled={busy} onClick={closeDialog}>Cancel</Button>
+          <Button disabled={!status || !!blockReason} loading={busy} onClick={confirm}
+            variant={choice === 'discard' ? 'destructive' : 'primary'}>
+            {busy ? 'Working...' : primaryLabel}
+          </Button>
+        </div>
     </Modal>
   );
 }
@@ -238,12 +239,12 @@ function ChoiceRow({ value, current, onChange, icon, title, hint }: {
   icon: React.ReactNode; title: string; hint: string;
 }) {
   return (
-    <label className={`flex items-start gap-2.5 p-2 rounded-lg cursor-pointer ${current === value ? 'bg-accent-primary/10 ring-1 ring-accent-primary/30' : 'hover:bg-fill-hover'}`}>
-      <input type="radio" name="finish-choice" className="mt-1" checked={current === value} onChange={() => onChange(value)} />
+    <label className={`flex items-start gap-3 p-3.5 rounded-xl border cursor-pointer transition-colors ${current === value ? 'bg-elevation-3 border-seam-strong' : 'bg-elevation-2 border-seam hover:bg-fill-hover'}`}>
+      <input type="radio" name="finish-choice" className="mt-1 accent-[var(--accent-label)]" checked={current === value} onChange={() => onChange(value)} />
       <span className="mt-0.5 text-text-tertiary">{icon}</span>
       <span className="flex flex-col">
         <span className="text-text-primary">{title}</span>
-        <span className="text-[11.5px] text-text-secondary">{hint}</span>
+        <span className="text-[12px] text-text-secondary leading-relaxed mt-1">{hint}</span>
       </span>
     </label>
   );

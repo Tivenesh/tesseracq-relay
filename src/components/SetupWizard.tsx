@@ -121,9 +121,9 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
     >
       <>
         {/* Header */}
-        <div className="p-6 border-b border-[var(--seam)] text-center">
-          <img src={appIcon} alt="" className="w-16 h-16 mx-auto mb-4 select-none drop-shadow-[0_8px_28px_var(--accent-glow-md)]" draggable={false} />
-          <h1 className="text-[24px] font-bold text-text-primary mb-1 tracking-display">Welcome to Tesseracq Relay</h1>
+        <div className="p-6 border-b border-seam">
+          <img src={appIcon} alt="" className="w-10 h-10 mb-4 select-none" draggable={false} />
+          <h1 className="text-[22px] font-semibold text-text-primary mb-2 tracking-display">Set up your workspace</h1>
           <p className="text-text-secondary text-[13px]">Your local coding workspace by Tesseracq Labs. Check your tools, then start a session.</p>
         </div>
 
@@ -141,11 +141,7 @@ export function SetupWizard({ onComplete }: SetupWizardProps) {
                 return (
                   <div
                     key={step.title}
-                    className={`p-4 rounded-xl ring-1 transition-all ${
-                      step.installed
-                        ? 'bg-success/5 ring-success/25'
-                        : 'bg-elevation-2 ring-seam'
-                    }`}
+                    className="py-4 border-b border-seam last:border-0"
                   >
                     <div className="flex items-center gap-4">
                       <div className={`w-10 h-10 rounded-[10px] flex items-center justify-center ${

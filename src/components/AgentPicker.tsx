@@ -1,4 +1,4 @@
-import { Plus } from 'lucide-react';
+import { Check, Plus } from 'lucide-react';
 import { allAgentSpecs, isCustomAgent, type AgentKind } from '../lib/agents';
 import { BrandIcon } from './BrandIcon';
 
@@ -27,12 +27,13 @@ export function AgentPicker({ value, onChange, onAddAgent, className = '' }: Age
             type="button"
             aria-pressed={selected}
             onClick={() => onChange(spec.kind)}
-            className={`relative flex flex-col items-center gap-1.5 p-3 rounded-xl transition-[background-color,box-shadow,transform] duration-100 active:scale-[0.97] ${
+            className={`relative min-w-0 flex flex-col items-center justify-center gap-2.5 px-2 py-4 rounded-xl border transition-colors duration-100 ${
               selected
-                ? 'bg-accent-primary/12 ring-1 ring-accent-primary/45 shadow-[0_2px_10px_var(--accent-glow-md)]'
-                : 'bg-fill-hover ring-1 ring-seam hover:bg-fill-active hover:ring-seam-strong'
+                ? 'bg-elevation-3 border-[var(--accent-label)]'
+                : 'bg-elevation-2 border-seam hover:bg-elevation-3 hover:border-seam-strong'
             }`}
           >
+            {selected && <Check aria-hidden="true" size={11} className="absolute left-2 top-2 text-[var(--accent-label)]" />}
             <BrandIcon kind={spec.kind} />
             <p className="text-text-primary text-[12px] font-medium text-center leading-tight">{spec.displayName}</p>
             {isCustomAgent(spec.kind) && (
@@ -45,7 +46,7 @@ export function AgentPicker({ value, onChange, onAddAgent, className = '' }: Age
         <button
           type="button"
           onClick={onAddAgent}
-          className="flex flex-col items-center justify-center gap-1.5 p-3 rounded-xl border border-dashed border-[rgba(255,255,255,0.14)] text-text-tertiary hover:text-text-secondary hover:bg-fill-hover transition-colors"
+          className="min-w-0 flex flex-col items-center justify-center gap-2.5 px-2 py-4 rounded-xl border border-dashed border-seam-strong text-text-secondary hover:text-text-primary hover:bg-fill-hover transition-colors"
         >
           <Plus size={18} strokeWidth={2.25} />
           <p className="text-[12px] font-medium leading-tight">Add agent</p>

@@ -37,15 +37,15 @@ import { ProgressStripe } from '../ui/ProgressStripe';
 import { Button } from '../ui/Button';
 
 const iconBtn =
-  'w-7 h-7 flex items-center justify-center rounded-md text-text-secondary hover:bg-fill-hover hover:text-text-primary active:scale-95 transition-[background-color,color,transform] duration-100 disabled:opacity-35 disabled:pointer-events-none';
+  'w-7 h-7 flex items-center justify-center rounded text-text-secondary hover:bg-fill-hover hover:text-text-primary transition-colors duration-100 disabled:opacity-35 disabled:pointer-events-none';
 
 // The element picker is the one toolbar control that talks to the agent, so it
 // carries the accent instead of the neutral iconBtn look.
 const pickBtn =
-  'relative w-7 h-7 flex items-center justify-center rounded-md bg-gradient-to-br active:scale-95 transition-[background-color,color,box-shadow,transform] duration-100 disabled:opacity-35 disabled:pointer-events-none';
+  'relative w-7 h-7 flex items-center justify-center rounded transition-colors duration-100 disabled:opacity-35 disabled:pointer-events-none';
 const pickBtnIdle =
-  'from-accent-primary/18 to-accent-secondary/18 text-accent-primary ring-1 ring-inset ring-accent-primary/30 hover:from-accent-primary/30 hover:to-accent-secondary/30 hover:ring-accent-primary/50';
-const pickBtnActive = 'from-accent-primary to-accent-secondary text-white shadow-glow-sm';
+  'text-text-secondary hover:text-text-primary hover:bg-fill-hover';
+const pickBtnActive = 'bg-fill-active text-accent-primary';
 
 function tabLabel(tab: BrowserTab): string {
   if (!tab.url) return 'New tab';
@@ -113,14 +113,14 @@ function TabStrip() {
   const addTab = useBrowserStore((s) => s.addTab);
 
   return (
-    <div className="flex items-center gap-0.5 h-[34px] px-2 shrink-0 overflow-hidden" role="tablist" aria-label="Browser tabs">
+    <div className="flex items-center gap-0.5 h-9 px-2 shrink-0 overflow-hidden border-b border-seam" role="tablist" aria-label="Browser tabs">
       {tabs.map((t) => {
         const active = t.id === activeTabId;
         const label = tabLabel(t);
         return (
           <div
             key={t.id}
-            className={`group flex items-center gap-1.5 h-7 pl-2.5 pr-1 rounded-lg min-w-[72px] flex-[0_1_190px] ${
+            className={`group flex items-center gap-1.5 h-7 pl-2.5 pr-1 rounded min-w-[72px] flex-[0_1_190px] ${
               active ? 'bg-elevation-2 text-text-primary' : 'text-text-secondary hover:bg-fill-hover'
             }`}
           >
@@ -408,12 +408,12 @@ function PageArea({ tab, resizing }: { tab: BrowserTab | undefined; resizing: bo
 function NewTabPage({ tabId }: { tabId: string }) {
   const bookmarks = useBrowserStore((s) => s.bookmarks);
   return (
-    <div className="absolute inset-0 overflow-auto flex flex-col items-center justify-center gap-5 p-6">
-      <div className="w-[52px] h-[52px] flex items-center justify-center rounded-2xl bg-accent-primary/15 text-accent-primary">
-        <Globe size={26} strokeWidth={1.7} />
+    <div className="absolute inset-0 overflow-auto flex flex-col items-center justify-center gap-4 p-6">
+      <div className="text-text-tertiary">
+        <Globe size={22} strokeWidth={1.5} />
       </div>
       <div className="text-center">
-        <h2 className="text-[17px] font-semibold text-text-primary">New tab</h2>
+        <h2 className="text-[14px] font-medium text-text-primary">Browse your project</h2>
         <p className="mt-1 text-[12.5px] text-text-secondary">
           Type a URL or search in the address bar{bookmarks.length ? ', or open a bookmark.' : '.'}
         </p>
@@ -425,7 +425,7 @@ function NewTabPage({ tabId }: { tabId: string }) {
               key={b.url}
               type="button"
               onClick={() => void navigateTab(tabId, b.url)}
-              className="w-40 p-3.5 rounded-xl border border-seam-strong bg-elevation-2 hover:bg-elevation-3 text-left flex flex-col gap-1.5"
+              className="w-40 p-3 rounded-md border border-seam bg-elevation-0 hover:bg-fill-hover text-left flex flex-col gap-1.5"
             >
               <span className="text-[12.5px] font-semibold text-text-primary truncate w-full">{b.title}</span>
               <span className="text-[11px] font-mono text-text-tertiary truncate w-full">{hostOf(b.url)}</span>

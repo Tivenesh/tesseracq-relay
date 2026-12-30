@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { motion, type DragControls } from 'framer-motion';
@@ -10,6 +10,8 @@ interface ModalProps {
   children: ReactNode;
   /** Header title (only rendered when `showHeader`). */
   title?: ReactNode;
+  /** Accessible name for dialogs that provide their own header. */
+  ariaLabel?: string;
   /** Leading header icon (only rendered when `showHeader`). */
   icon?: ReactNode;
   /** Render the standard header bar (title + close button). */
@@ -45,6 +47,7 @@ export function Modal({
   onClose,
   children,
   title,
+  ariaLabel,
   icon,
   showHeader = false,
   closeOn = 'click',
@@ -55,6 +58,7 @@ export function Modal({
 }: ModalProps) {
   const panelRef = useRef<HTMLDivElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   const stackToken = useRef({}).current;
 
   // Registered before the key listeners below so a modal is on the stack by
@@ -96,7 +100,7 @@ export function Modal({
     else panel?.focus();
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== 'Tab' || !panel || !isTopModal(stackToken)) return;
+      if (e.defaultPrevented || e.key !== 'Tab' || !panel || !isTopModal(stackToken)) return;
       const items = getFocusable();
       if (items.length === 0) {
         e.preventDefault();
@@ -137,7 +141,7 @@ export function Modal({
     <motion.div
       {...overlayMotion}
       ref={scrimRef}
-      className={`fixed inset-0 flex items-center justify-center backdrop-blur-[6px] ${scrimClassName}`}
+      className={`fixed inset-0 flex items-center justify-center p-4 ${scrimClassName}`}
       onClick={onScrimClick}
       onDoubleClick={onScrimDoubleClick}
     >
@@ -152,20 +156,22 @@ export function Modal({
         dragMomentum={false}
         role="dialog"
         aria-modal="true"
+        aria-labelledby={showHeader && title ? titleId : undefined}
+        aria-label={ariaLabel}
         tabIndex={-1}
         // The scrim's target check keeps clicks inside the panel from closing it.
-        className={`material-sheet rounded-xl overflow-hidden ${panelClassName}`}
+        className={`bg-elevation-1 border border-seam-strong shadow-2xl rounded-2xl overflow-hidden ${panelClassName}`}
       >
         {showHeader && (
-          <div className="flex items-center justify-between px-4 h-11 border-b border-[var(--seam)]">
+          <div className="flex shrink-0 items-center justify-between px-5 h-14 border-b border-seam">
             <div className="flex items-center gap-2 min-w-0">
               {icon}
-              <h2 className="text-text-primary text-[14px] font-semibold tracking-title truncate">{title}</h2>
+              <h2 id={titleId} className="text-text-primary text-[14px] font-semibold tracking-title truncate">{title}</h2>
             </div>
             <button
               onClick={onClose}
               aria-label="Close"
-              className="p-1.5 rounded-full hover:bg-fill-active active:bg-fill-active active:scale-95 text-text-tertiary hover:text-text-secondary transition-[background-color,color,transform] duration-100"
+              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-fill-hover text-text-secondary hover:text-text-primary transition-colors duration-100"
             >
               <X size={14} />
             </button>

@@ -59,9 +59,7 @@ interface ConfigProfile {
  *  ring so the single filled one reads as "chosen" without a legend - the
  *  earlier lone trailing check had nothing to contrast against and sat in
  *  the same slot as the pin/edit/delete hover actions.
- *  Tint note: `bg-accent-primary/N` compiles to nothing because the token is
- *  a bare `var()` (no alpha channel), so selection uses the accent-following
- *  `--accent-glow-sm` token instead. */
+ */
 function ProfileRadioRing({ selected }: { selected: boolean }) {
   return (
     <span
@@ -71,12 +69,12 @@ function ProfileRadioRing({ selected }: { selected: boolean }) {
         selected ? 'border-accent-primary bg-accent-primary' : 'border-text-tertiary/50 group-hover:border-text-tertiary'
       }`}
     >
-      {selected && <span className="w-1.5 h-1.5 rounded-full bg-white" />}
+      {selected && <span className="w-1.5 h-1.5 rounded-full bg-[var(--accent-foreground)]" />}
     </span>
   );
 }
 
-const PROFILE_ROW_SELECTED = 'bg-[var(--accent-glow-sm)]';
+const PROFILE_ROW_SELECTED = 'bg-elevation-3';
 
 const TAG_COLORS = [
   'bg-red-500',
@@ -546,7 +544,7 @@ export function NewTerminalModal() {
       onClose={closeNewTerminalModal}
       closeOn="doubleClick"
       scrimClassName="bg-black/50 z-50"
-      panelClassName="w-full max-w-lg max-h-[90vh] flex flex-col"
+      panelClassName="w-full max-w-[600px] max-h-[calc(100vh-48px)] flex flex-col"
       showHeader
       title={plainShell ? 'New Shell' : 'New Session'}
       icon={<Terminal size={16} className="text-text-secondary" />}
@@ -554,7 +552,8 @@ export function NewTerminalModal() {
         {/* Content - ordered by decision priority: WHO runs (agent) → WHAT
             setup (profile) → WHERE (folder) → details. Rarely-touched knobs
             live behind the Advanced disclosure. */}
-        <div className="p-5 space-y-5 overflow-y-auto flex-1 min-h-0">
+        <div className="p-6 space-y-6 overflow-y-auto flex-1 min-h-0">
+          <p className="text-[13px] leading-relaxed text-text-secondary">Choose an agent and project folder to start a session.</p>
           {/* Agent */}
           {!plainShell && (
             <div>
@@ -573,7 +572,7 @@ export function NewTerminalModal() {
               <div className="flex gap-1 mb-2">
                 {([['cli', 'CLI login'], ['key', 'API key']] as const).map(([mode, label]) => (
                   <button key={mode} type="button" aria-pressed={authMode === mode} onClick={() => setAuthMode(mode)}
-                    className={`px-3 h-7 text-[12px] font-medium rounded-lg transition-colors ${authMode === mode ? 'bg-accent-primary text-white shadow-[0_2px_8px_var(--accent-glow-md)]' : 'bg-fill-hover ring-1 ring-seam text-text-secondary hover:text-text-primary hover:bg-fill-active'}`}>
+                    className={`px-3 h-8 text-[12px] font-medium rounded-lg border transition-colors ${authMode === mode ? 'bg-elevation-3 border-seam-strong text-text-primary' : 'bg-elevation-2 border-seam text-text-secondary hover:text-text-primary hover:bg-fill-active'}`}>
                     {label}
                   </button>
                 ))}
@@ -615,7 +614,7 @@ export function NewTerminalModal() {
                 <label className="text-text-tertiary text-[11px] font-semibold uppercase tracking-wider">Profile</label>
                 <button
                   onClick={() => openProfileModal(NEW_PROFILE_ID)}
-                  className="flex items-center gap-1.5 h-7 px-2.5 rounded-lg bg-accent-primary text-white text-[11.5px] font-semibold hover:bg-accent-secondary active:scale-[0.97] transition-[background-color,transform] duration-100"
+                  className="flex items-center gap-1.5 h-7 px-2.5 rounded-lg border border-seam-strong bg-elevation-2 text-text-secondary text-[11.5px] font-medium hover:bg-fill-active hover:text-text-primary transition-colors duration-100"
                 >
                   <Plus size={12} strokeWidth={2.5} />
                   New Profile
@@ -744,7 +743,7 @@ export function NewTerminalModal() {
           {offerIsolation && (
             <div className="flex items-center justify-between rounded-lg ring-1 ring-seam px-3 py-2">
               <div>
-                <label className="text-text-secondary text-[12px]">Run in a new task worktree</label>
+                <label className="text-text-primary text-[12px] font-medium">Run in a new task worktree</label>
                 <p className="text-text-tertiary text-[11px]">Own branch (tesseracq-relay/...) and folder, so parallel sessions never collide.</p>
               </div>
               <Toggle checked={isolateInTask} onChange={setIsolateInTask} ariaLabel="Run in a new task worktree" />
@@ -920,15 +919,11 @@ export function NewTerminalModal() {
             <div className="flex flex-wrap gap-1.5">
               {CLAUDE_MODEL_FAMILIES.map((family) => {
                 const isSel = selectedModelFamily === family;
-                const familyClasses = family === 'default'
-                  ? 'bg-accent-primary/10 text-accent-primary ring-1 ring-accent-primary/30'
-                  : family === 'fable' ? 'bg-amber-500/20 text-amber-400 ring-1 ring-amber-500/30'
-                  : family === 'opus' ? 'bg-purple-500/20 text-purple-400 ring-1 ring-purple-500/30'
-                  : family === 'sonnet' ? 'bg-blue-500/20 text-blue-400 ring-1 ring-blue-500/30'
-                  : 'bg-green-500/20 text-green-400 ring-1 ring-green-500/30';
+                const familyClasses = 'bg-elevation-3 text-text-primary ring-1 ring-seam-strong';
                 return (
                   <button
                     key={family}
+                    aria-pressed={isSel}
                     onClick={() => {
                       setSelectedModelFamily(family);
                       // Picking a family always selects that family's base
@@ -956,10 +951,11 @@ export function NewTerminalModal() {
                   return (
                     <button
                       key={m.alias}
+                      aria-pressed={isSel}
                       onClick={() => setSelectedModel(m.alias)}
                       className={`px-2.5 py-1 rounded-md text-[11.5px] font-medium transition-colors ${
                         isSel
-                          ? `${m.badgeClasses} ${m.ringClasses}`
+                          ? 'bg-elevation-3 text-text-primary ring-1 ring-seam-strong'
                           : 'bg-fill-hover ring-1 ring-seam text-text-secondary hover:bg-fill-active hover:text-text-primary'
                       }`}
                       title={m.fullLabel}
@@ -980,12 +976,11 @@ export function NewTerminalModal() {
               {[null, ...modelsForAgent(selectedAgent)].map((m) => {
                 const alias = m?.alias ?? 'default';
                 const isSel = selectedModel === alias;
-                const selectedClasses = m
-                  ? `${m.badgeClasses} ${m.ringClasses}`
-                  : 'bg-accent-primary/10 text-accent-primary ring-1 ring-accent-primary/30';
+                const selectedClasses = 'bg-elevation-3 text-text-primary ring-1 ring-seam-strong';
                 return (
                   <button
                     key={alias}
+                    aria-pressed={isSel}
                     onClick={() => setSelectedModel(alias)}
                     title={m?.fullLabel}
                     className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${
@@ -1052,10 +1047,11 @@ export function NewTerminalModal() {
                         {(['default', 'low', 'medium', 'high'] as const).map((effort) => (
                           <button
                             key={effort}
+                            aria-pressed={selectedEffort === effort}
                             onClick={() => setSelectedEffort(effort)}
                             className={`px-3 py-1.5 rounded-lg text-[12px] font-medium transition-colors ${
                               selectedEffort === effort
-                                ? 'bg-accent-primary/10 text-accent-primary ring-1 ring-accent-primary/30'
+                                ? 'bg-elevation-3 text-text-primary ring-1 ring-seam-strong'
                                 : 'bg-fill-hover ring-1 ring-seam text-text-secondary hover:bg-fill-active hover:text-text-primary'
                             }`}
                           >
@@ -1104,7 +1100,7 @@ export function NewTerminalModal() {
         </div>
 
         {/* Footer */}
-        <div className="flex justify-end gap-2 p-3 border-t border-seam">
+        <div className="flex shrink-0 justify-end gap-2 px-6 py-4 border-t border-seam">
           <Button variant="ghost" onClick={closeNewTerminalModal}>
             Cancel
           </Button>

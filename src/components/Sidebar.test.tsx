@@ -12,7 +12,7 @@ import { Sidebar } from './Sidebar';
 import { useAppStore } from '../store/appStore';
 
 beforeEach(() => {
-  useAppStore.setState({ sidebarNav: 'sessions', profileModalOpen: false, editingProfileId: null });
+  useAppStore.setState({ sidebarNav: 'sessions', profileModalOpen: false, editingProfileId: null, commandPaletteOpen: false });
 });
 afterEach(cleanup);
 
@@ -32,17 +32,30 @@ it('opens the profile manager from the collapsed rail', () => {
   expect(useAppStore.getState().editingProfileId).toBeNull();
 });
 
-it('keeps the footer to one row: New Session, then Profiles and Settings as icons', () => {
+it('opens the collapsed new session chooser without passing the click event', () => {
+  const original = useAppStore.getState().openNewTerminalModal;
+  const openNewTerminalModal = vi.fn();
+  useAppStore.setState({ sidebarCollapsed: true, openNewTerminalModal });
+  onTestFinished(() => useAppStore.setState({ openNewTerminalModal: original }));
+  render(<Sidebar />);
+  fireEvent.click(screen.getByRole('button', { name: 'New Session' }));
+  expect(openNewTerminalModal).toHaveBeenCalledExactlyOnceWith();
+});
+
+it('keeps quick session creation and labelled settings and shortcuts in the footer', () => {
   useAppStore.setState({ sidebarCollapsed: false });
   render(<Sidebar />);
   const newSession = screen.getByRole('button', { name: /New Session/ });
   const profiles = screen.getByRole('button', { name: 'Profiles' });
   const settings = screen.getByRole('button', { name: 'Settings' });
-  // Icon-only, but still named for screen readers.
   expect(profiles.textContent?.trim()).toBe('');
-  expect(settings.textContent?.trim()).toBe('');
-  const footer = newSession.closest('.p-2');
+  expect(settings.textContent?.trim()).toBe('Settings');
+  const footer = newSession.closest('.sidebar-footer');
   expect(footer?.contains(profiles) && footer?.contains(settings)).toBe(true);
+  const shortcuts = screen.getByRole('button', { name: 'Shortcuts and commands' });
+  expect(shortcuts.getAttribute('aria-keyshortcuts')).toBe('Control+P');
+  fireEvent.click(shortcuts);
+  expect(useAppStore.getState().commandPaletteOpen).toBe(true);
   // Task and Race are not on screen until the menu opens.
   expect(screen.queryByRole('menuitem', { name: 'New Task' })).toBeNull();
 });
@@ -83,6 +96,7 @@ it('names the navigators in words and marks the active one', () => {
   render(<Sidebar />);
   const tabs = Array.from(screen.getByRole('group', { name: 'Navigator' }).querySelectorAll('button'));
   expect(tabs.map((t) => t.textContent)).toEqual(['Sessions', 'Files', 'History']);
+  expect(tabs.every((t) => t.querySelector('svg'))).toBe(true);
   fireEvent.click(tabs[1]);
   expect(tabs.map((t) => t.getAttribute('aria-pressed'))).toEqual(['false', 'true', 'false']);
 });

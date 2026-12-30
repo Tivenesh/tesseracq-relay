@@ -240,6 +240,8 @@ interface AppState {
   decideRaceMode: 'decide' | 'abandon';
   newTaskModalOpen: boolean;
   newTaskRepoPath: string | null;
+  /** Ephemeral home composer input; cleared on every ordinary open and close. */
+  newTaskDraft: { title: string; agent: AgentKind } | null;
   finishTaskTerminalId: string | null;
   /** Close the terminal after the finish dialog completes (close-triggered). */
   finishTaskCloseAfter: boolean;
@@ -471,7 +473,7 @@ interface AppState {
   setPrBodyTemplate: (template: string) => void;
   setTaskWorktreeRoot: (path: string) => void;
   setTaskSetupFiles: (repoPath: string, files: string[] | null) => void;
-  openNewTaskModal: (repoPath?: string | null) => void;
+  openNewTaskModal: (repoPath?: string | null, draft?: { title: string; agent: AgentKind }) => void;
   closeNewTaskModal: () => void;
   openNewRaceModal: (repoPath?: string | null, prompt?: string | null) => void;
   closeNewRaceModal: () => void;
@@ -761,6 +763,7 @@ export const useAppStore = create<AppState>()(
       decideRaceMode: 'decide' as const,
       newTaskModalOpen: false,
       newTaskRepoPath: null,
+      newTaskDraft: null,
       finishTaskTerminalId: null,
       finishTaskCloseAfter: false,
       sessionFilter: 'all' as SessionFilter,
@@ -997,8 +1000,8 @@ export const useAppStore = create<AppState>()(
         else next[repoPath] = files;
         return { taskSetupFiles: next };
       }),
-      openNewTaskModal: (repoPath) => set({ newTaskModalOpen: true, newTaskRepoPath: repoPath ?? null }),
-      closeNewTaskModal: () => set({ newTaskModalOpen: false, newTaskRepoPath: null }),
+      openNewTaskModal: (repoPath, draft) => set({ newTaskModalOpen: true, newTaskRepoPath: repoPath ?? null, newTaskDraft: draft ?? null }),
+      closeNewTaskModal: () => set({ newTaskModalOpen: false, newTaskRepoPath: null, newTaskDraft: null }),
       openNewRaceModal: (repoPath, prompt) => set({ newRaceModalOpen: true, newRaceRepoPath: repoPath ?? null, newRacePrompt: prompt ?? null }),
       closeNewRaceModal: () => set({ newRaceModalOpen: false, newRaceRepoPath: null, newRacePrompt: null }),
       openOrchestrateModal: () => set({ orchestrateModalOpen: true }),

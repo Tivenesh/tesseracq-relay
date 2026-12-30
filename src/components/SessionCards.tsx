@@ -249,7 +249,7 @@ export function SessionCards() {
     return (
       <EmptyState
         title="No sessions yet"
-        description="Start an agent session in any folder to see it here."
+        description="Your active work will appear here."
         compact
       />
     );
@@ -263,7 +263,7 @@ export function SessionCards() {
       as="div"
       values={orderedIds}
       onReorder={handleReorder}
-      className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2 py-2 flex flex-col gap-2"
+      className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-3 py-1 flex flex-col gap-1"
     >
       {orderedIds.map((id) => {
         const t = byId.get(id);
@@ -305,7 +305,7 @@ export function SessionCards() {
             data-attention={needsAttention ? (terminalStates.get(id) === 'waiting' ? 'input' : 'ready') : undefined}
             data-selected={active || undefined}
             data-session-card={id}
-            className={`session-card group relative rounded-[10px] pl-4 pr-3 py-2.5 cursor-pointer transition-[background-color,box-shadow] duration-100 ${needsAttention ? 'session-needs-attention' : ''} ${
+            className={`session-card group relative rounded-md pl-4 pr-3 py-2.5 cursor-pointer transition-colors duration-100 ${needsAttention ? 'session-needs-attention' : ''} ${
               active ? 'session-card-selected' : ''
             }`}
           >

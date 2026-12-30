@@ -145,12 +145,12 @@ const TerminalCell = memo(function TerminalCell({ terminalId, index, isFocused, 
       onDragEnter={handleDragEnter}
       onDragLeave={handleDragLeave}
       onDrop={handleDrop}
-      className={`relative h-full flex flex-col rounded-md overflow-hidden transition-all ${
+      className={`relative h-full min-w-0 min-h-0 flex flex-col overflow-hidden transition-colors ${
         dropOver
           ? 'ring-2 ring-accent-primary bg-accent-primary/5'
           : isFocused
-            ? 'ring-2 ring-accent-primary shadow-glow-md'
-            : 'ring-1 ring-border hover:ring-border-light hover:shadow-elevation-2'
+            ? 'ring-1 ring-inset ring-accent-primary'
+            : 'ring-1 ring-inset ring-seam'
       }`}
       onClick={onFocus}
     >
@@ -163,7 +163,7 @@ const TerminalCell = memo(function TerminalCell({ terminalId, index, isFocused, 
 
       {/* Cell Header - sketch: pin + name + status dot + maximize + close */}
       <div className={`flex items-center justify-between px-3 h-7 border-b gap-2 ${
-        isFocused ? 'bg-accent-primary/10 border-accent-primary/40' : 'bg-bg-secondary border-border'
+        isFocused ? 'bg-fill-active border-seam-strong' : 'bg-elevation-1 border-seam'
       }`}>
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           {isPinned && (
@@ -186,7 +186,7 @@ const TerminalCell = memo(function TerminalCell({ terminalId, index, isFocused, 
           <span
             className={`inline-block w-1.5 h-1.5 rounded-full flex-shrink-0 ${
               terminal.config.status === 'Running'
-                ? 'bg-success ct-working-dot'
+                ? 'bg-success'
                 : terminal.config.status === 'Idle'
                 ? 'bg-warning'
                 : terminal.config.status === 'Error'
@@ -260,10 +260,10 @@ const AddTerminalCell = forwardRef<HTMLDivElement>(function AddTerminalCell(_pro
   return (
     <div
       ref={ref}
-      className={`h-full flex flex-col items-center justify-center bg-elevation-0 rounded-xl transition-[box-shadow,background-color] group relative ${
+      className={`h-full min-w-0 min-h-0 flex flex-col items-center justify-center bg-elevation-0 transition-colors group relative ${
         dropOver
           ? 'ring-2 ring-accent-primary bg-accent-primary/5'
-          : 'ring-1 ring-seam hover:ring-seam-strong hover:shadow-elevation-2'
+          : 'ring-1 ring-inset ring-seam hover:bg-fill-hover'
       }`}
       onDragOver={(e) => {
         if (isTerminalDrag(e)) {
@@ -297,12 +297,12 @@ const AddTerminalCell = forwardRef<HTMLDivElement>(function AddTerminalCell(_pro
         aria-label="Add a terminal to the grid"
         aria-expanded={showPicker}
         onClick={() => setShowPicker(true)}
-        className="absolute inset-0 flex items-center justify-center rounded-xl"
+        className="absolute inset-0 flex items-center justify-center"
       >
         {dropOver ? (
           <span className="text-accent-primary text-[11px] font-medium">Drop here</span>
         ) : (
-          <Plus size={24} className="text-border-light group-hover:text-text-tertiary transition-colors" />
+          <Plus size={18} strokeWidth={1.5} className="text-text-tertiary group-hover:text-text-primary transition-colors" />
         )}
       </button>
 
@@ -458,32 +458,34 @@ export function TerminalGrid() {
   }, [setActiveTerminal, setGridMode]);
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="relay-grid relative h-full min-h-0 flex flex-col">
       {/* Grid Toolbar */}
-      <div className="flex items-center justify-between px-3 py-1.5 bg-bg-secondary border-b border-border">
-        <div className="flex items-center gap-2">
+      <div className="grid-toolbar flex flex-wrap items-center justify-between gap-2 px-3 py-2 bg-elevation-0 border-b border-seam shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
           <Grid3X3 size={14} className="text-text-secondary" />
           <span className="text-text-primary text-[12px] font-medium">Grid View</span>
           <span className="text-text-tertiary text-[11px]">
             ({gridTerminalIds.length}/8)
           </span>
           {gridTerminalIds.length > 1 && (
-            <span className="text-text-tertiary text-[11px]">· Alt+Arrows / Alt+1-8 to navigate</span>
+            <span className="grid-nav-hint text-text-tertiary text-[11px]">· Alt+Arrows / Alt+1-8 to navigate</span>
           )}
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1 min-w-0">
           {/* Layout Selector */}
-          <div className="flex items-center gap-0.5 bg-bg-primary rounded-md p-0.5">
+          <div className="flex items-center gap-0.5 mr-1" role="group" aria-label="Grid layout">
             {LAYOUT_OPTIONS.map((option) => {
               const cfg = GRID_CONFIGS[option.layout];
               return (
                 <button
                   key={option.layout}
                   onClick={() => setGridLayout(option.layout)}
-                  className={`p-1 rounded transition-colors ${
+                  aria-label={option.label}
+                  aria-pressed={gridLayout === option.layout}
+                  className={`w-6 h-6 flex items-center justify-center rounded transition-colors ${
                     gridLayout === option.layout
-                      ? 'bg-accent-primary text-white'
+                      ? 'bg-fill-active text-text-primary'
                       : 'text-text-tertiary hover:text-text-secondary hover:bg-fill-hover'
                   }`}
                   title={option.label}
@@ -535,12 +537,12 @@ export function TerminalGrid() {
       {/* Grid Container */}
       <div
         ref={containerRef}
-        className="flex-1 p-1 overflow-hidden"
+        className="flex-1 min-h-0 overflow-hidden"
         style={{
           display: 'grid',
-          gridTemplateColumns: `repeat(${config.cols}, 1fr)`,
-          gridTemplateRows: `repeat(${config.rows}, 1fr)`,
-          gap: '4px',
+          gridTemplateColumns: `repeat(${config.cols}, minmax(0, 1fr))`,
+          gridTemplateRows: `repeat(${config.rows}, minmax(0, 1fr))`,
+          gap: '1px',
         }}
       >
         <AnimatePresence mode="popLayout">
@@ -567,10 +569,7 @@ export function TerminalGrid() {
       {/* Empty State */}
       {gridTerminalIds.length === 0 && (
         <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
-          <div className="text-center space-y-4">
-            <div className="w-16 h-16 mx-auto rounded-xl bg-fill-hover ring-1 ring-seam flex items-center justify-center">
-              <Grid3X3 size={28} className="text-text-tertiary" />
-            </div>
+          <div className="text-center space-y-3 bg-elevation-0 px-5 py-4 rounded-md border border-seam">
             <div className="space-y-1">
               <p className="text-text-secondary text-[13px] font-medium">No terminals in grid</p>
               <p className="text-text-tertiary text-[12px]">Click any <Plus size={12} className="inline -mt-0.5" /> cell to add a terminal</p>

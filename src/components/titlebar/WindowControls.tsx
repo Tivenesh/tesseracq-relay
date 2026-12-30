@@ -49,9 +49,9 @@ export function TrafficLights({ vertical = false }: { vertical?: boolean }) {
 export function CaptionButtons() {
   const appWindow = getCurrentWindow();
   const btn =
-    'w-7 h-7 flex items-center justify-center rounded-full text-text-secondary transition-colors';
+    'w-10 h-[var(--h-toolbar)] flex items-center justify-center text-text-secondary transition-colors';
   return (
-    <div className="toolbar-group h-8 px-0.5 no-drag">
+    <div className="flex items-center h-full no-drag">
       <button onClick={() => appWindow.minimize()} className={`${btn} hover:bg-fill-hover`} aria-label="Minimize">
         <Minus size={12} strokeWidth={1.75} />
       </button>
@@ -83,11 +83,11 @@ export function SidebarWindowHeader({ collapsed }: { collapsed: boolean }) {
         }
       }}
       className={`drag-region select-none flex-shrink-0 flex items-center ${
-        collapsed ? 'flex-col justify-center gap-2 py-2.5' : 'h-[var(--h-toolbar)] gap-2.5 px-3.5'
+        collapsed ? 'flex-col justify-center gap-2 py-3' : 'h-[var(--h-toolbar)] gap-2.5 px-5'
       }`}
     >
       {isMac && <TrafficLights vertical={collapsed} />}
-      <img src={appIcon} alt="" className="w-[24px] h-[24px]" draggable={false} />
+      <img src={appIcon} alt="Tesseracq Labs" className="w-[26px] h-[26px]" draggable={false} />
       {!collapsed && (
         <span className="text-[13px] font-semibold text-text-primary tracking-tight">Tesseracq Relay</span>
       )}

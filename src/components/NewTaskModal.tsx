@@ -12,8 +12,9 @@ import { useTerminalStore } from '../store/terminalStore';
 import { toast } from '../store/toastStore';
 import { AgentPicker } from './AgentPicker';
 import { Modal } from './ui/Modal';
+import './NewTaskModal.css';
 
-const INPUT = 'w-full bg-elevation-0 text-text-primary text-[13px] px-2.5 py-1.5 rounded-md ring-1 ring-border-light focus:ring-accent-primary outline-none';
+const INPUT = 'w-full bg-elevation-0 text-text-primary text-[13px] px-3 py-2 rounded-md ring-1 ring-border-light focus:ring-accent-primary outline-none';
 
 /**
  * New Task: pick a repo, title, agent and base branch. The backend creates
@@ -22,13 +23,15 @@ const INPUT = 'w-full bg-elevation-0 text-text-primary text-[13px] px-2.5 py-1.5
 export function NewTaskModal() {
   const close = useAppStore((s) => s.closeNewTaskModal);
   const presetRepo = useAppStore((s) => s.newTaskRepoPath);
+  const draft = useAppStore((s) => s.newTaskDraft);
   const { openAddAgent } = useAgentRegistryStore();
   const repoOptions = useMemo(() => knownRepoPaths(), []);
   const [repoPath, setRepoPath] = useState(
     () => presetRepo ?? repoPathForTerminal(useTerminalStore.getState().activeTerminalId) ?? repoOptions[0] ?? '',
   );
-  const [title, setTitle] = useState('');
+  const [title, setTitle] = useState(() => draft?.title ?? '');
   const [agent, setAgent] = useState<AgentKind>(() => {
+    if (draft && allAgentSpecs().some((s) => s.kind === draft.agent)) return draft.agent;
     const active = useTerminalStore.getState().terminals.get(useTerminalStore.getState().activeTerminalId ?? '');
     const kind = active?.config.agent;
     return kind && allAgentSpecs().some((s) => s.kind === kind) ? kind : 'claude';
@@ -43,13 +46,16 @@ export function NewTaskModal() {
   const launching = useRef(false);
   const [phase, setPhase] = useState<LaunchPhase | null>(null);
   const setupRunId = useRef('');
+  const mounted = useRef(false);
+  const repoRevision = useRef(0);
   // Source of the repo (and launch config): a saved profile, or a folder.
-  const [source, setSource] = useState<'profile' | 'folder'>(presetRepo ? 'folder' : 'profile');
+  const [source, setSource] = useState<'profile' | 'folder'>(presetRepo || draft ? 'folder' : 'profile');
   const [profiles, setProfiles] = useState<TaskProfile[] | null>(null);
   const [profileId, setProfileId] = useState<string>('');
   const profile = profiles?.find((p) => p.id === profileId) ?? null;
 
   useEffect(() => {
+    mounted.current = true;
     let cancelled = false;
     invoke<TaskProfile[]>('get_profiles')
       .then((list) => {
@@ -69,13 +75,14 @@ export function NewTaskModal() {
         setSource('folder');
         reportInvokeFailure('get_profiles', err);
       });
-    return () => { cancelled = true; };
+    return () => { cancelled = true; mounted.current = false; repoRevision.current += 1; };
     // Load once per open; repoPath is only the initial preference.
   }, []);
 
   // Choosing a profile points the task at its folder and its agent.
   useEffect(() => {
     if (source !== 'profile' || !profile) return;
+    repoRevision.current += 1;
     setRepoPath(profile.working_directory);
     if (allAgentSpecs().some((s) => s.kind === profile.agent)) setAgent(profile.agent);
   }, [source, profile]);
@@ -99,9 +106,10 @@ export function NewTaskModal() {
   }, [repoPath]);
 
   const browse = async () => {
+    const revision = ++repoRevision.current;
     try {
       const selected = await open({ directory: true, multiple: false, defaultPath: repoPath || undefined });
-      if (selected && typeof selected === 'string') setRepoPath(selected);
+      if (mounted.current && revision === repoRevision.current && typeof selected === 'string') setRepoPath(selected);
     } catch (err) {
       reportInvokeFailure('dialog_open_directory', err);
     }
@@ -148,14 +156,14 @@ export function NewTaskModal() {
   };
 
   return (
-    <Modal title="New Task" showHeader onClose={() => { if (!busy) close(); }} panelClassName="w-full max-w-lg">
+    <Modal title={draft ? 'Review task' : 'New task'} showHeader onClose={() => { if (!busy) close(); }} panelClassName="relay-new-task-panel w-full max-w-[600px]">
       <form
-        className="p-4 flex flex-col gap-3.5"
+        className="relay-new-task p-6 flex flex-col gap-4"
         onSubmit={(e) => { e.preventDefault(); if (canSubmit) void submit(); }}
       >
         <div className="flex items-start gap-3">
           <p className="text-[12px] text-text-secondary flex-1">
-            The agent works on a new branch in its own git worktree, so parallel tasks never touch each other's files.
+            Confirm your task and workspace. Relay creates a separate branch and worktree when you start.
           </p>
           <button type="button" role="switch" aria-checked={false} onClick={switchToRace} disabled={busy}
             title="Race: send this task to 2-4 agents or models and keep the best result"
@@ -180,7 +188,7 @@ export function NewTaskModal() {
             <div className="flex gap-0.5" role="radiogroup" aria-label="Start from">
               {(['profile', 'folder'] as const).map((s) => (
                 <button key={s} type="button" role="radio" aria-checked={source === s} disabled={busy || (s === 'profile' && !profiles?.length)}
-                  onClick={() => setSource(s)}
+                  onClick={() => { repoRevision.current += 1; setSource(s); }}
                   className={`px-2 h-[22px] rounded-md text-[11.5px] disabled:opacity-40 ${source === s ? 'bg-fill-active text-text-primary' : 'text-text-tertiary hover:text-text-secondary'}`}>
                   {s === 'profile' ? 'Profile' : 'Folder'}
                 </button>
@@ -189,7 +197,7 @@ export function NewTaskModal() {
           </div>
           {source === 'profile' ? (
             <>
-              <select aria-label="Profile" value={profileId} onChange={(e) => setProfileId(e.target.value)} disabled={busy || profiles === null}
+              <select aria-label="Profile" value={profileId} onChange={(e) => { repoRevision.current += 1; setProfileId(e.target.value); }} disabled={busy || profiles === null}
                 className={INPUT}>
                 {profiles === null && <option value="">Loading profiles...</option>}
                 {profiles?.map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}
@@ -206,7 +214,7 @@ export function NewTaskModal() {
               aria-label="Repository"
               list="new-task-repos"
               value={repoPath}
-              onChange={(e) => setRepoPath(e.target.value)}
+              onChange={(e) => { repoRevision.current += 1; setRepoPath(e.target.value); }}
               placeholder="Path to a git repository"
               className={`${INPUT} font-mono text-[12px]`}
               disabled={busy}
@@ -254,7 +262,7 @@ export function NewTaskModal() {
           Stage the title as the first prompt (review and send with Ctrl+Shift+E)
         </label>
         {error && <p role="alert" className="text-[12px] text-error whitespace-pre-wrap">{error}</p>}
-        <div className="flex justify-end gap-2 pt-1">
+        <div className="relay-new-task-footer flex justify-end gap-2">
           {phase === 'setup' ? (
             <button type="button" onClick={() => { cancelTaskSetup(setupRunId.current).catch(() => {}); /* already finished is fine */ }}
               className="px-3 py-1.5 text-[13px] text-text-secondary">Cancel</button>
@@ -262,7 +270,7 @@ export function NewTaskModal() {
             <button type="button" disabled={busy} onClick={close} className="px-3 py-1.5 text-[13px] text-text-secondary">Cancel</button>
           )}
           <button type="submit" disabled={!canSubmit}
-            className="px-4 py-1.5 rounded-lg bg-accent-primary text-white text-[13px] font-medium disabled:opacity-50 flex items-center gap-1.5">
+            className="px-4 py-2 rounded-md bg-accent-primary text-[13px] font-semibold disabled:opacity-50 flex items-center gap-2" style={{ color: 'var(--accent-foreground, #151515)' }}>
             <GitBranch size={13} />
             {phase === 'setup' ? 'Running setup...' : busy ? 'Creating worktree...' : 'Start task'}
           </button>

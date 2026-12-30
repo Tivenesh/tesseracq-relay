@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { TerminalSquare, FolderOpen, History, Plus, ChevronsRight, ChevronsLeft, ChevronDown, Settings, GitBranch, Flag, UserCog, Workflow, LayoutList } from 'lucide-react';
+import { TerminalSquare, FolderOpen, History, Plus, ChevronsRight, ChevronsLeft, ChevronDown, Settings, GitBranch, Flag, UserCog, Workflow, LayoutList, Keyboard } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
 import type { SidebarNav } from '../store/appStore';
@@ -19,15 +19,12 @@ interface NavItem {
   id: SidebarNav;
   label: string;
   Icon: LucideIcon;
-  /** Glyph hue: `--nav-<hue>` in index.css. One colour per navigator so the
-   *  three read apart at a glance. */
-  hue: 'sessions' | 'files' | 'history';
 }
 
 const NAV: NavItem[] = [
-  { id: 'sessions', label: 'Sessions', Icon: TerminalSquare, hue: 'sessions' },
-  { id: 'files', label: 'Files', Icon: FolderOpen, hue: 'files' },
-  { id: 'history', label: 'History', Icon: History, hue: 'history' },
+  { id: 'sessions', label: 'Sessions', Icon: TerminalSquare },
+  { id: 'files', label: 'Files', Icon: FolderOpen },
+  { id: 'history', label: 'History', Icon: History },
 ];
 
 /**
@@ -56,17 +53,32 @@ export function Sidebar() {
   });
   const openSettings = useAppStore((s) => s.openSettings);
   const openProfileModal = useAppStore((s) => s.openProfileModal);
+  const openCommandPalette = useAppStore((s) => s.openCommandPalette);
   const sessionCount = useTerminalStore((s) => s.terminals.size);
 
   if (sidebarCollapsed) {
     return (
       <div className="h-full flex flex-col items-center py-2 gap-1" style={{ width: 'var(--w-rail)' }}>
-        {NAV.map(({ id, label, Icon, hue }) => (
+          <Tooltip label="Expand Sidebar" side="right">
+            <button
+              onClick={toggleSidebarCollapse}
+              aria-label="Expand Sidebar"
+              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-fill-hover text-text-tertiary hover:text-text-secondary transition-colors"
+            >
+              <ChevronsRight size={15} strokeWidth={1.75} />
+            </button>
+          </Tooltip>
+        <Tooltip label="New Session" side="right">
+          <button onClick={() => openNewTerminalModal()} aria-label="New Session" className="sidebar-nav-rail w-8 h-8 flex items-center justify-center rounded-md text-text-primary">
+            <Plus size={16} strokeWidth={1.75} />
+          </button>
+        </Tooltip>
+        {NAV.map(({ id, label, Icon }) => (
           <Tooltip key={id} label={label} side="right">
             <button
               onClick={() => { setNav(id); toggleSidebarCollapse(); }}
               aria-label={label}
-              data-hue={hue}
+              aria-pressed={nav === id}
               className="sidebar-nav-rail w-8 h-8 flex items-center justify-center rounded-lg"
             >
               <Icon size={16} strokeWidth={1.75} />
@@ -94,14 +106,7 @@ export function Sidebar() {
               <Settings size={15} strokeWidth={1.75} />
             </button>
           </Tooltip>
-          <Tooltip label="Expand Sidebar" side="right">
-            <button
-              onClick={toggleSidebarCollapse}
-              className="w-8 h-8 flex items-center justify-center rounded-lg hover:bg-fill-hover text-text-tertiary hover:text-text-secondary transition-colors"
-            >
-              <ChevronsRight size={15} strokeWidth={1.75} />
-            </button>
-          </Tooltip>
+
         </div>
       </div>
     );
@@ -109,43 +114,43 @@ export function Sidebar() {
 
   return (
     <div className="h-full flex flex-col">
-      {/* Navigator switcher + collapse control (the collapse affordance lives
-          IN the sidebar - the titlebar logo is a brand mark, not a toggle). */}
-      <div className="sidebar-nav-row flex items-center justify-between gap-1 pl-3.5 pr-1.5">
-        {/* Words on a line: the active one is underlined in its own hue on
-            the row's hairline (`.sidebar-nav*` in index.css). */}
-        <div className="sidebar-nav flex-1 min-w-0" role="group" aria-label="Navigator">
-          {NAV.map(({ id, label, hue }) => (
+      <div className="sidebar-nav-row px-3 pt-2 pb-4">
+        <div className="flex items-center justify-between pl-2 mb-2">
+          <span className="text-[10px] font-medium tracking-[0.1em] uppercase text-text-tertiary">Workspace</span>
+          <Tooltip label="Collapse Sidebar">
+            <button
+              onClick={toggleSidebarCollapse}
+              aria-label="Collapse Sidebar"
+              className="w-6 h-6 flex items-center justify-center rounded text-text-tertiary hover:text-text-primary hover:bg-fill-hover transition-colors"
+            >
+              <ChevronsLeft size={14} strokeWidth={1.75} />
+            </button>
+          </Tooltip>
+        </div>
+        <div className="sidebar-nav" role="group" aria-label="Navigator">
+          {NAV.map(({ id, label, Icon }) => (
             <button
               key={id}
               onClick={() => setNav(id)}
               aria-pressed={nav === id}
-              data-hue={hue}
               className="sidebar-nav-tab"
             >
-              {label}
+              <Icon size={15} strokeWidth={1.65} aria-hidden="true" />
+              <span>{label}</span>
+              {id === 'sessions' && sessionCount > 0 && <span className="sidebar-nav-count">{sessionCount}</span>}
             </button>
           ))}
         </div>
-        <Tooltip label="Collapse Sidebar">
-          <button
-            onClick={toggleSidebarCollapse}
-            aria-label="Collapse Sidebar"
-            className="w-7 h-7 flex items-center justify-center rounded-lg text-text-tertiary hover:text-text-secondary hover:bg-fill-hover transition-colors flex-shrink-0"
-          >
-            <ChevronsLeft size={14} strokeWidth={1.75} />
-          </button>
-        </Tooltip>
       </div>
 
       {/* Body - one navigator at a time */}
       <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
         {nav === 'sessions' && (
           <>
-            <div className="flex items-center gap-1.5 px-4 pt-2 pb-2 text-text-secondary text-[12px] font-semibold">
+            {sessionCount > 0 && <div className="flex items-center gap-1.5 px-5 pt-4 pb-2 text-text-secondary text-[11px] font-medium">
               {/* The tab right above already says "Sessions". */}
               <span className="tabular-nums font-medium">
-                {sessionCount > 0 ? `${sessionCount} open` : 'None open'}
+                Open sessions
               </span>
               <div className="ml-auto flex gap-0.5 font-medium" role="radiogroup" aria-label="Session filter">
                 {(['all', 'tasks'] as const).map((f) => (
@@ -162,7 +167,7 @@ export function Sidebar() {
                   </button>
                 ))}
               </div>
-            </div>
+            </div>}
             <InboxStrip />
             <LimitStrip />
             <OrchestrationSidebarGroups />
@@ -189,10 +194,7 @@ export function Sidebar() {
         )}
       </div>
 
-      {/* One row: split New Session (Task / Race in its menu) + Profiles and
-          Settings as icons, so the session list keeps the vertical space.
-          Neutral, not accent: the selected session is the focal point. */}
-      <div className="sidebar-footer p-2 flex items-center gap-1.5 border-t border-[var(--seam)]">
+      <div className="sidebar-footer p-3 flex flex-col gap-2 border-t border-seam">
         <NewSessionSplitButton
           onNewSession={openNewTerminalModal}
           onNewTask={openNewTaskModal}
@@ -200,6 +202,13 @@ export function Sidebar() {
           onNewOrchestration={openOrchestrateModal}
           onShowOrchestrations={() => openOrchestrationsTab()}
         />
+        <div className="flex items-center gap-1">
+        <button onClick={openSettings} aria-label="Settings" aria-keyshortcuts="Control+," className="sidebar-utility">
+          <Settings size={14} strokeWidth={1.65} /><span>Settings</span>
+        </button>
+        <button onClick={openCommandPalette} aria-label="Shortcuts and commands" aria-keyshortcuts="Control+P" className="sidebar-utility">
+          <Keyboard size={14} strokeWidth={1.65} /><span>Shortcuts</span>
+        </button>
         <Tooltip label="Profiles">
           <button
             // No-arg call opens the profile manager list; passing the click event
@@ -211,16 +220,7 @@ export function Sidebar() {
             <UserCog size={16} strokeWidth={1.75} />
           </button>
         </Tooltip>
-        <Tooltip label="Settings">
-          <button
-            onClick={openSettings}
-            aria-label="Settings"
-            aria-keyshortcuts="Control+,"
-            className="sidebar-foot-btn"
-          >
-            <Settings size={16} strokeWidth={1.75} />
-          </button>
-        </Tooltip>
+        </div>
       </div>
     </div>
   );

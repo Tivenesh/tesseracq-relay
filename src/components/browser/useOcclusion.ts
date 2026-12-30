@@ -10,6 +10,7 @@ const OVERLAY_SELECTOR = [
   '[role="alertdialog"]',
   '[role="menu"]',
   '[role="listbox"]',
+  '[data-browser-overlay]',
   '.material-overlay',
   '.material-sheet',
   '.material-popover',

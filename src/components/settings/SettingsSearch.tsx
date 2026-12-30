@@ -7,8 +7,8 @@ interface Props {
 
 export function SettingsSearch({ value, onChange }: Props) {
   return (
-    <div className="flex items-center bg-elevation-0 ring-1 ring-seam rounded-md px-2 h-7 w-full">
-      <Search size={12} className="text-text-tertiary mr-2" strokeWidth={1.75} />
+    <div className="flex items-center bg-elevation-1 border border-seam-strong focus-within:border-[var(--accent-label)] rounded-lg px-2.5 h-9 w-full transition-colors">
+      <Search size={13} className="text-text-secondary mr-2 shrink-0" strokeWidth={1.75} />
       <input
         type="text"
         value={value}
@@ -16,7 +16,7 @@ export function SettingsSearch({ value, onChange }: Props) {
         placeholder="Search settings…"
         aria-label="Search settings"
         autoFocus
-        className="flex-1 bg-transparent text-[12px] text-text-primary placeholder:text-text-tertiary focus:outline-none"
+        className="flex-1 min-w-0 bg-transparent text-[12px] text-text-primary placeholder:text-text-tertiary focus:outline-none"
       />
     </div>
   );
