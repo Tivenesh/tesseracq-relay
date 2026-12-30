@@ -402,6 +402,34 @@ fn main() {
             if window.label() != "main" {
                 return;
             }
+            #[cfg(target_os = "windows")]
+            if let tauri::WindowEvent::Focused(focused) = event {
+                use webview2_com::Microsoft::Web::WebView2::Win32::{
+                    ICoreWebView2_19, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW,
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+                };
+                use windows_core::Interface;
+
+                // Tauri filters focus transfers between child webviews, so
+                // using the embedded browser keeps the active window Normal.
+                // Low is a cache/memory hint; scripts, PTYs and network stay live.
+                let level = if *focused {
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+                } else {
+                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+                };
+                if let Some(webview) = window.get_webview("main") {
+                    let _ = webview.with_webview(move |platform| unsafe {
+                        let Ok(core) = platform.controller().CoreWebView2() else {
+                            return;
+                        };
+                        // Older WebView2 runtimes may not expose this interface.
+                        if let Ok(core) = core.cast::<ICoreWebView2_19>() {
+                            let _ = core.SetMemoryUsageTargetLevel(level);
+                        }
+                    });
+                }
+            }
             if let tauri::WindowEvent::CloseRequested { .. } = event {
                 let app_state = window.state::<AppState>();
                 let terminals = app_state.terminals.clone();

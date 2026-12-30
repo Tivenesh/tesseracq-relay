@@ -4,15 +4,16 @@
 // `generateManifest()` returns the same maps the VS Code extension consumes
 // (file extensions, exact filenames, folder names). The actual SVGs live at
 // `node_modules/material-icon-theme/icons/<icon-name>.svg`; Vite glob-imports
-// them eagerly as URLs so each becomes a hashed asset in the bundle that the
-// browser can load on demand via <img src=...>.
+// their URLs eagerly. Keep the SVGs as local assets, including small ones:
+// inlining them embeds the whole icon library in the startup JavaScript even
+// when the explorer is closed. <img src=...> loads only the icons being shown.
 import { generateManifest } from 'material-icon-theme';
 
 const manifest = generateManifest();
 
 const iconUrls = import.meta.glob<string>(
   '/node_modules/material-icon-theme/icons/*.svg',
-  { eager: true, query: '?url', import: 'default' }
+  { eager: true, query: '?url&no-inline', import: 'default' }
 );
 
 const urlByIconName: Record<string, string> = {};
