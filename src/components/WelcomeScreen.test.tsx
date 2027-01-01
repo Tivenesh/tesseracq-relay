@@ -7,6 +7,7 @@ vi.mock('@tauri-apps/api/core', () => ({ invoke: (...args: unknown[]) => invoke(
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: (...args: unknown[]) => dialogOpen(...args) }));
 vi.mock('../lib/tasks', () => ({ knownRepoPaths: () => [] }));
 vi.mock('../lib/errorReporter', () => ({ reportInvokeFailure: vi.fn() }));
+vi.mock('./relay/RelaySculpture', () => ({ RelaySculpture: () => null }));
 
 import { WelcomeScreen } from './WelcomeScreen';
 import { useAppStore } from '../store/appStore';
@@ -35,6 +36,8 @@ describe('WelcomeScreen task composer', () => {
     expect((screen.getByRole('button', { name: 'Review task' }) as HTMLButtonElement).disabled).toBe(true);
     expect(screen.queryByRole('heading', { name: 'Project folders' })).toBeNull();
     await waitFor(() => expect(invoke).toHaveBeenCalledWith('get_profiles'));
+    expect(screen.getAllByRole('combobox')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('combobox', { name: /From agent/ }));
     expect(screen.getAllByRole('option')).toHaveLength(4);
   });
 
@@ -46,13 +49,14 @@ describe('WelcomeScreen task composer', () => {
     dialogOpen.mockResolvedValue('C:/repos/relay');
     render(<WelcomeScreen />);
     fireEvent.change(screen.getByRole('textbox', { name: 'Describe your task' }), { target: { value: '  Fix task review  ' } });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Task agent' }), { target: { value: 'custom:local' } });
+    fireEvent.click(screen.getByRole('combobox', { name: /From agent/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Local Agent' }));
     fireEvent.click(screen.getByRole('button', { name: 'Choose a project folder' }));
     await screen.findByRole('button', { name: 'Project folder: C:/repos/relay' });
     fireEvent.click(screen.getByRole('button', { name: 'Review task' }));
     expect(useAppStore.getState()).toMatchObject({
       newTaskModalOpen: true, newTaskRepoPath: 'C:/repos/relay',
-      newTaskDraft: { title: 'Fix task review', agent: 'custom:local' }, newTerminalModalOpen: false,
+      newTaskDraft: { title: 'Fix task review', agent: 'custom:local', nextAgent: 'codex' }, newTerminalModalOpen: false,
     });
     expect(invoke.mock.calls.every(([command]) => command === 'get_profiles')).toBe(true);
   });
@@ -60,7 +64,8 @@ describe('WelcomeScreen task composer', () => {
   it('keeps a direct session and other shortcuts separate from task prefill', async () => {
     render(<WelcomeScreen />);
     fireEvent.change(screen.getByRole('textbox', { name: 'Describe your task' }), { target: { value: 'Task stays here' } });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Task agent' }), { target: { value: 'codex' } });
+    fireEvent.click(screen.getByRole('combobox', { name: /From agent/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Codex' }));
     fireEvent.click(screen.getByRole('button', { name: 'New session' }));
     expect(useAppStore.getState()).toMatchObject({
       newTerminalModalOpen: true, newTerminalPreselectedAgent: 'codex', newTaskModalOpen: false, newTaskDraft: null,
@@ -77,12 +82,13 @@ describe('WelcomeScreen task composer', () => {
     let finishPicker!: (path: string) => void;
     dialogOpen.mockReturnValue(new Promise<string>((resolve) => { finishPicker = resolve; }));
     render(<WelcomeScreen />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Projects' }));
     const project = await screen.findByRole('button', { name: 'Use folder Core' });
     fireEvent.click(screen.getByRole('button', { name: 'Choose a project folder' }));
     fireEvent.click(project);
     await act(async () => { finishPicker('C:/repos/old'); });
     expect(screen.getByRole('button', { name: 'Project folder: C:/repos/core' })).toBeTruthy();
-    expect((screen.getByRole('combobox', { name: 'Task agent' }) as HTMLSelectElement).value).toBe('cursor');
+    expect(screen.getByRole('combobox', { name: 'From agent: Cursor' })).toBeTruthy();
   });
 
   it('preserves the task and allows retry when the native picker fails', async () => {
@@ -101,9 +107,11 @@ describe('WelcomeScreen task composer', () => {
       { id: 'remove', name: 'Removed', working_directory: 'C:/repos/remove', agent: 'claude' },
     ]);
     render(<WelcomeScreen />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Projects' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Use folder Before' }));
     fireEvent.change(screen.getByRole('textbox', { name: 'Describe your task' }), { target: { value: 'Keep my draft' } });
-    fireEvent.change(screen.getByRole('combobox', { name: 'Task agent' }), { target: { value: 'codex' } });
+    fireEvent.click(screen.getByRole('combobox', { name: /From agent/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Codex' }));
     invoke.mockResolvedValueOnce([
       { id: 'edit', name: 'After', working_directory: 'C:/repos/after', agent: 'antigravity' },
       { id: 'add', name: 'Added', working_directory: 'C:/repos/added', agent: 'claude' },
@@ -117,7 +125,7 @@ describe('WelcomeScreen task composer', () => {
     expect(screen.queryByRole('button', { name: 'Use folder Removed' })).toBeNull();
     expect((screen.getByRole('textbox', { name: 'Describe your task' }) as HTMLTextAreaElement).value).toBe('Keep my draft');
     expect(screen.getByRole('button', { name: 'Project folder: C:/repos/before' })).toBeTruthy();
-    expect((screen.getByRole('combobox', { name: 'Task agent' }) as HTMLSelectElement).value).toBe('codex');
+    expect(screen.getByRole('combobox', { name: 'From agent: Codex' })).toBeTruthy();
   });
 
   it('ignores stale profile responses without invalidating an in-flight folder picker', async () => {
@@ -130,6 +138,7 @@ describe('WelcomeScreen task composer', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Profiles' }));
     invoke.mockResolvedValueOnce([{ id: 'new', name: 'Current', working_directory: 'C:/repos/current', agent: 'cursor' }]);
     await act(async () => { useAppStore.getState().closeProfileModal(); });
+    fireEvent.click(screen.getByRole('tab', { name: 'Projects' }));
     await screen.findByRole('button', { name: 'Use folder Current' });
     await act(async () => {
       finishOldProfiles([{ id: 'old', name: 'Stale', working_directory: 'C:/repos/stale', agent: 'claude' }]);

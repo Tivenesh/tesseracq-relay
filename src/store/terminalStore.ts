@@ -240,6 +240,8 @@ export interface CreateTerminalOptions {
   /** Race mode: first prompt delivered at spawn through argv (or a prompt
    *  file) when the agent supports it. */
   initialPrompt?: string;
+  /** Revalidate consent/state after asynchronous setup, immediately before invoke. */
+  beforeCreate?: () => void;
   /** Branch `resumeSessionId` into a new conversation (Claude and Codex). */
   fork?: boolean;
   /** View mode for this session. Falls back to the global default
@@ -399,6 +401,7 @@ export const useTerminalStore = create<TerminalState>((set, get) => ({
       const costTracking = useAppStore.getState().costTrackingEnabled;
       const recordSessionLog = useAppStore.getState().recordSessionLogs;
       const viewMode = options?.viewMode ?? useAppStore.getState().defaultViewMode;
+      options?.beforeCreate?.();
       const config = await invoke<TerminalConfig>('create_terminal', {
         request: {
           label,

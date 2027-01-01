@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { X, FileText, Brain, BookOpen, Save, RotateCw, ChevronRight } from 'lucide-react';
+import { Modal } from './ui/Modal';
+import './RelayWorkspace.css';
+import { FileText, Brain, BookOpen, Save, RotateCw, ChevronRight } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../store/appStore';
 import { reportInvokeFailure } from '../lib/errorReporter';
@@ -24,6 +25,7 @@ type Tab = 'claudemd' | 'memory' | 'rules';
 export function MemoryEditor() {
   const { closeMemoryEditor } = useAppStore();
   const [activeTab, setActiveTab] = useState<Tab>('claudemd');
+  const [fileStatus, setFileStatus] = useState<Record<Tab, 'loading' | 'ready' | 'error'>>({ claudemd: 'loading', memory: 'loading', rules: 'ready' });
 
   const [claudeMdFiles, setClaudeMdFiles] = useState<ClaudeMdInfo[]>([]);
   const [memoryFiles, setMemoryFiles] = useState<MemoryFileInfo[]>([]);
@@ -43,8 +45,10 @@ export function MemoryEditor() {
     try {
       const files = await invoke<ClaudeMdInfo[]>('list_claude_md_files');
       setClaudeMdFiles(files);
+      setFileStatus(current => ({ ...current, claudemd: 'ready' }));
     } catch (err) {
       setError(typeof err === 'string' ? err : 'Failed to load CLAUDE.md files');
+      setFileStatus(current => ({ ...current, claudemd: 'error' }));
       reportInvokeFailure('list_claude_md_files', err);
     }
   };
@@ -53,8 +57,10 @@ export function MemoryEditor() {
     try {
       const files = await invoke<MemoryFileInfo[]>('list_memory_files', {});
       setMemoryFiles(files);
+      setFileStatus(current => ({ ...current, memory: 'ready' }));
     } catch (err) {
       setError(typeof err === 'string' ? err : 'Failed to load memory files');
+      setFileStatus(current => ({ ...current, memory: 'error' }));
       reportInvokeFailure('list_memory_files', err);
     }
   };
@@ -80,46 +86,31 @@ export function MemoryEditor() {
     { key: 'rules', label: 'Rules', icon: BookOpen },
   ];
 
-  return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-      onDoubleClick={() => void requestClose()}
-    >
-      <motion.div
-        initial={{ opacity: 0, scale: 0.98 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.98 }}
-        transition={{ duration: 0.15 }}
-        onDoubleClick={(e) => e.stopPropagation()}
-        className="material-sheet rounded-lg w-full max-w-3xl overflow-hidden flex flex-col"
-        style={{ height: '600px' }}
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-border">
-          <div className="flex items-center gap-2">
-            <Brain size={16} className="text-accent-primary" />
-            <h2 className="text-text-primary text-[14px] font-semibold">Memory Editor</h2>
-            <span className="text-text-tertiary text-[11px]">F8</span>
-          </div>
-          <button
-            onClick={() => void requestClose()}
-            aria-label="Close Memory Editor"
-            className="p-1 rounded hover:bg-fill-hover text-text-tertiary transition-colors"
-          >
-            <X size={16} />
-          </button>
-        </div>
+  const activeDocument = activeTab === 'claudemd' ? claudeMd : activeTab === 'memory' ? memory : rule;
+  const activeFiles = activeTab === 'claudemd' ? claudeMdFiles : activeTab === 'memory' ? memoryFiles : ruleFiles;
+  const empty = activeFiles.length === 0 && !activeDocument.selected;
+  const EmptyIcon = activeTab === 'claudemd' ? FileText : activeTab === 'memory' ? Brain : BookOpen;
+  const emptyTitle = fileStatus[activeTab] === 'loading' ? 'Loading files'
+    : fileStatus[activeTab] === 'error' ? 'Files could not be loaded'
+    : activeTab === 'claudemd' ? 'No CLAUDE.md files found'
+    : activeTab === 'memory' ? 'No memory files found' : 'No rule files found';
 
+  return (
+    <Modal
+      onClose={() => void requestClose()}
+      closeOn="doubleClick"
+      panelClassName={`relay-memory-editor ${empty ? 'relay-memory-editor--empty' : ''} w-full max-w-3xl overflow-hidden flex flex-col`}
+      showHeader
+      title="Memory Editor"
+      icon={<Brain size={16} />}
+    >
         {/* Tabs */}
-        <div className="flex border-b border-border">
+        <div className="relay-memory-tabs flex border-b border-border">
           {tabs.map((tab) => (
             <button
               key={tab.key}
               onClick={() => setActiveTab(tab.key)}
+              aria-pressed={activeTab === tab.key}
               className={`flex items-center gap-1.5 px-4 py-2.5 text-[12px] font-medium border-b-2 transition-colors ${
                 activeTab === tab.key
                   ? 'border-accent-primary text-accent-primary'
@@ -133,11 +124,17 @@ export function MemoryEditor() {
         </div>
 
         {/* Content */}
-        <div className="flex-1 flex overflow-hidden">
+        <div key={activeTab} className="relay-workspace-enter min-h-0 flex-1 flex overflow-hidden">
+          {empty ? <div className="relay-memory-empty" aria-busy={fileStatus[activeTab] === 'loading'}>
+            <div className="relay-profile-emblem" aria-hidden="true"><EmptyIcon size={28} strokeWidth={1.4} /></div>
+            <h3>{emptyTitle}</h3>
+            <p>{fileStatus[activeTab] === 'loading' ? 'Getting available files on this device.' : fileStatus[activeTab] === 'error' ? 'Close and reopen Memory Editor to try again.' : 'There are no files available to edit in this section.'}</p>
+          </div> : <>
+
           {activeTab === 'claudemd' && (
             <>
               {/* File List */}
-              <div className="w-48 border-r border-border overflow-y-auto p-2 flex-shrink-0">
+              <div className="relay-memory-rail w-48 border-r border-border overflow-y-auto p-2 flex-shrink-0">
                 {claudeMdFiles.length === 0 ? (
                   <p className="text-text-tertiary text-[11px] text-center py-4">No CLAUDE.md files found</p>
                 ) : (
@@ -203,7 +200,7 @@ export function MemoryEditor() {
           {activeTab === 'memory' && (
             <>
               {/* File List */}
-              <div className="w-52 border-r border-border overflow-y-auto p-2 flex-shrink-0">
+              <div className="relay-memory-rail w-52 border-r border-border overflow-y-auto p-2 flex-shrink-0">
                 {Object.keys(memoryByProject).length === 0 ? (
                   <p className="text-text-tertiary text-[11px] text-center py-4">No memory files found</p>
                 ) : (
@@ -276,7 +273,7 @@ export function MemoryEditor() {
 
           {activeTab === 'rules' && (
             <>
-              <div className="w-48 border-r border-border overflow-y-auto p-2 flex-shrink-0">
+              <div className="relay-memory-rail w-48 border-r border-border overflow-y-auto p-2 flex-shrink-0">
                 {ruleFiles.length === 0 ? (
                   <p className="text-text-tertiary text-[11px] text-center py-4">No rule files found</p>
                 ) : (
@@ -334,6 +331,7 @@ export function MemoryEditor() {
               </div>
             </>
           )}
+          </>}
         </div>
 
         {/* Error display */}
@@ -342,7 +340,6 @@ export function MemoryEditor() {
             <p className="text-error text-[11px]">{error}</p>
           </div>
         )}
-      </motion.div>
-    </motion.div>
+    </Modal>
   );
 }

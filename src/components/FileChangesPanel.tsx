@@ -11,6 +11,7 @@ import { ChangelistSection, joinRepoPath, type MergedChange } from './Changelist
 import { reportInvokeFailure } from '../lib/errorReporter';
 import { openCreatePrForTerminal } from '../lib/pullRequestActions';
 import type { WorktreeInfo, PushPreview } from '../types/git';
+import './RelayPanes.css';
 
 const DIRTY_TREE_PREFIX = 'Working tree has uncommitted changes';
 
@@ -547,11 +548,11 @@ export function FileChangesPanel() {
 
   return (
     <RepoSelectionContext.Provider value={{ selectedRepoPath, activePath, setSelectedRepoPath }}>
-    <div className="h-full bg-bg-secondary border-l border-border flex flex-col">
+    <div className="relay-changes h-full min-w-0 flex flex-col">
       {/* Header - IntelliJ commit tool window: title + kebab/minimize, then an icon toolbar */}
-      <div className="border-b border-border">
-        <div className="flex items-center justify-between h-8 pl-3 pr-1.5">
-          <span className="text-[12.5px] font-semibold text-text-primary select-none">Commit</span>
+      <div className="relay-changes-header border-b">
+        <div className="relay-changes-heading flex items-center justify-between pl-3 pr-1.5">
+          <span className="flex items-center gap-2 text-[12.5px] font-semibold text-text-primary select-none"><FileDiff size={13} className="text-text-tertiary" />Commit</span>
           <div className="flex items-center gap-0.5">
             <div className="relative" ref={panelMenuRef}>
               <ToolbarButton label="Options" tooltipDisabled={panelMenuOpen}
@@ -586,7 +587,7 @@ export function FileChangesPanel() {
             </ToolbarButton>
           </div>
         </div>
-        <div className="flex items-center gap-0.5 h-8 px-1.5" role="toolbar" aria-label="Commit actions">
+        <div className="relay-changes-tools flex items-center gap-0.5 px-1.5" role="toolbar" aria-label="Commit actions">
           <ToolbarButton label="Refresh" onClick={() => fetchChanges()} disabled={loading || !activeTerminalId} className="text-accent-primary">
             <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
           </ToolbarButton>
@@ -765,13 +766,13 @@ export function FileChangesPanel() {
             role="separator"
             aria-orientation="horizontal"
             title="Drag to resize Repositories / Changes"
-            className="h-1 shrink-0 cursor-row-resize bg-transparent hover:bg-accent-primary/50 active:bg-accent-primary/70 transition-colors"
+            className="relay-changes-splitter h-1 shrink-0 cursor-row-resize bg-transparent hover:bg-accent-primary/50 active:bg-accent-primary/70 transition-colors"
           />
         )}
 
         {/* Content */}
         <div
-          className="overflow-y-auto px-1.5 py-1 min-h-0"
+          className="relay-changes-content overflow-y-auto px-1.5 py-1 min-h-0"
           style={
             showResizable
               ? { flex: `${1 - repositoriesHeightRatio} 1 0` }
@@ -779,8 +780,11 @@ export function FileChangesPanel() {
           }
         >
           {!activeTerminalId && (
-            <div className="flex items-center justify-center h-full">
-              <p className="text-text-tertiary text-[12px]">No terminal selected</p>
+            <div className="relay-changes-empty">
+              <span className="relay-changes-empty-icon" aria-hidden><FileDiff size={23} strokeWidth={1.25} /><span /></span>
+              <h3>Select a session</h3>
+              <p>Choose a terminal to review its files and prepare a commit.</p>
+              {terminals.size === 0 && <button type="button" className="relay-pane-action" onClick={() => useAppStore.getState().openNewTerminalModal()}><Plus size={13} />New session</button>}
             </div>
           )}
 
@@ -791,15 +795,11 @@ export function FileChangesPanel() {
           )}
 
           {activeTerminalId && result && !result.is_git_repo && (
-            <div className="flex items-center justify-center h-full px-4 text-center">
+            <div className="relay-changes-empty">
+              <span className="relay-changes-empty-icon" aria-hidden><FolderGit2 size={23} strokeWidth={1.25} /></span>
+              <h3>No Git repository</h3>
               <p className="text-text-tertiary text-[12px]">
-                Not a git repository.
-                {repos.length > 0 && (
-                  <>
-                    <br />
-                    Pin a nested repository above to commit, push, and manage it here.
-                  </>
-                )}
+                {repos.length > 0 ? 'Pin a repository above to review and commit its files.' : 'Open a session in a Git project to review its changes here.'}
               </p>
             </div>
           )}
@@ -919,7 +919,7 @@ export function FileChangesPanel() {
 
       {/* Commit area - IntelliJ style: Amend row, message box, Commit / Commit and Push… */}
       {result?.is_git_repo && (
-        <div className="border-t border-border p-2 pt-1.5">
+        <div className="relay-changes-compose border-t border-border p-2 pt-1.5">
           <div className="flex items-center gap-1.5 h-6 mb-1.5 px-0.5">
             <label className="flex items-center gap-2 text-[12px] text-text-secondary cursor-pointer select-none">
               <input
@@ -1048,7 +1048,7 @@ function ToolbarButton({ label, shortcut, onClick, disabled, tooltipDisabled, cl
         onClick={onClick}
         disabled={disabled}
         aria-label={label}
-        className={`w-6 h-6 flex items-center justify-center rounded hover:bg-fill-hover transition-colors disabled:opacity-40 disabled:hover:bg-transparent ${className}`}
+        className={`relay-changes-tool-button w-6 h-6 flex items-center justify-center rounded hover:bg-fill-hover transition-colors disabled:opacity-40 disabled:hover:bg-transparent ${className}`}
       >
         {children}
       </button>

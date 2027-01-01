@@ -1,0 +1,121 @@
+/* Opt-in Relay surfaces only. Terminal and editor content keep their paint. */
+.relay-dialog {
+  color: rgb(var(--text-primary));
+  background: var(--relay-surface);
+  border: 1px solid var(--relay-line);
+  border-radius: 20px;
+  box-shadow: inset 0 1px 0 var(--relay-highlight), var(--relay-shadow);
+  overscroll-behavior: contain;
+}
+:where(.relay-dialog:not(.relay-edge-drawer)) { max-width: calc(100vw - 32px); max-height: calc(100dvh - 32px); }
+.relay-dialog:focus { outline: none; }
+.relay-dialog-scrim { background: #07090d9e; }
+:root[data-theme="light"] .relay-dialog-scrim { background: #20273959; }
+.relay-dialog-header {
+  min-height: 52px;
+  background: linear-gradient(180deg, var(--relay-highlight), transparent);
+  border-bottom: 1px solid var(--relay-line);
+}
+.relay-dialog-header h2 { letter-spacing: -.025em; font-weight: 560; }
+.relay-dialog-header > div > svg { color: rgb(var(--text-secondary)); }
+.relay-dialog-close {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  transition: color var(--relay-fast), background var(--relay-fast), border-color var(--relay-fast);
+}
+.relay-dialog-close:hover { border-color: var(--relay-line); background: var(--fill-hover); }
+:is(.relay-dialog, .material-sheet, .material-overlay) :is(input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="color"]), textarea, select):not(.xterm *):not(.monaco-editor *) {
+  border-radius: 10px;
+  transition: border-color var(--relay-fast), box-shadow var(--relay-fast), background-color var(--relay-fast);
+}
+:is(.relay-dialog, .material-sheet, .material-overlay) :is(input, textarea, select):not(.xterm *):not(.monaco-editor *):focus-visible {
+  outline: 2px solid var(--accent-label, var(--accent-primary));
+  outline-offset: 2px;
+}
+:is(.relay-dialog, .material-sheet, .material-overlay) :is(input, textarea):not(.xterm *):not(.monaco-editor *)::placeholder { color: rgb(var(--text-tertiary)); opacity: 1; }
+.relay-button {
+  position: relative;
+  isolation: isolate;
+  letter-spacing: -.015em;
+  transition: background-color var(--relay-fast), color var(--relay-fast), opacity var(--relay-fast), box-shadow var(--relay-fast), transform var(--relay-fast) var(--relay-ease);
+}
+.relay-button[data-variant="primary"] {
+  box-shadow: inset 0 1px 0 #ffffff45, 0 2px 6px #00000018;
+}
+.relay-button[data-variant="secondary"] {
+  background: linear-gradient(180deg, var(--relay-highlight), transparent), var(--elevation-2);
+  border-color: var(--relay-line);
+  box-shadow: inset 0 1px 0 var(--relay-highlight), 0 1px 3px #0000000d;
+}
+.relay-button[data-variant="secondary"]:hover:not(:disabled) { background-color: var(--elevation-3); border-color: var(--seam-strong); }
+.relay-button:active:not(:disabled) { transform: translateY(1px); }
+.relay-button:focus-visible, .relay-dialog-close:focus-visible { outline: 2px solid var(--accent-label, var(--accent-primary)); outline-offset: 3px; }
+.relay-empty-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 15px;
+  border-color: var(--relay-line);
+  background: linear-gradient(145deg, var(--relay-highlight), transparent), var(--relay-rail);
+  box-shadow: inset 0 1px 0 var(--relay-highlight);
+}
+.relay-empty-title { letter-spacing: -.025em; }
+.relay-list-row > [aria-hidden] { border: 1px solid transparent; transition: background-color var(--relay-fast), border-color var(--relay-fast); }
+.relay-list-row[aria-selected="true"] > [aria-hidden] { background: var(--relay-selected); border-color: var(--relay-line); }
+.relay-toggle { box-shadow: inset 0 1px 2px #00000012; }
+.relay-theme-toggle {
+  width: 44px;
+  height: 26px;
+  flex-shrink: 0;
+  padding: 3px;
+  display: flex;
+  align-items: center;
+  border: 1px solid var(--relay-line);
+  border-radius: 99px;
+  background: var(--elevation-3);
+  box-shadow: inset 0 1px 2px #00000012;
+  transition: background-color var(--relay-fast), border-color var(--relay-fast);
+}
+.relay-theme-toggle[aria-checked="true"] { background: var(--accent-primary); border-color: transparent; }
+.relay-theme-toggle-knob {
+  transition: transform 220ms var(--relay-ease);
+  position: relative;
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgb(var(--text-primary));
+  color: var(--elevation-1);
+  box-shadow: 0 1px 3px #00000030;
+}
+.relay-theme-toggle[aria-checked="true"] .relay-theme-toggle-knob { background: var(--accent-foreground); color: var(--accent-primary); }
+.relay-theme-toggle:focus-visible { outline: 2px solid var(--accent-label, var(--accent-primary)); outline-offset: 3px; }
+.relay-theme-toggle:active:not(:disabled) { transform: none; }
+.relay-toggle > span { transition-timing-function: var(--relay-ease); }
+.relay-tooltip { border-radius: 8px; padding: 6px 9px; line-height: 1.4; }
+.material-popover:not(.relay-toast):not(.relay-tooltip) { border-radius: 11px; }
+.material-popover :is([role="menuitem"], [role="menuitemcheckbox"], [role="option"]) { transition: background-color var(--relay-fast), color var(--relay-fast); }
+.relay-toast {
+  width: min(360px, calc(100vw - 24px));
+  border: 1px solid var(--relay-line);
+  box-shadow: inset 0 1px 0 var(--relay-highlight), 0 12px 34px #00000026;
+}
+.relay-toast-dismiss { display: grid; place-items: center; min-width: 24px; min-height: 24px; border-radius: 7px; }
+.relay-toast-dismiss:hover { background: var(--fill-hover); }
+@media (hover: none) { .relay-toast .relay-toast-dismiss { opacity: 1; } }
+@media (max-height: 640px) { .relay-dialog { border-radius: 16px; } }
+/* Match OS and app motion preferences. Framer transforms use RelayMotion. */
+:root[data-reduce-motion="true"] :is(.relay-button, .relay-toggle > span, .relay-theme-toggle, .relay-theme-toggle-knob, .ct-pop-in),
+:root[data-reduce-motion="true"] :is(.relay-dialog, .material-sheet, .material-overlay) :is(input, textarea, select) {
+  animation: none !important;
+  transition: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ct-pop-in { animation: none !important; }
+  :is(.relay-button, .relay-toggle > span, .relay-theme-toggle, .relay-theme-toggle-knob, .relay-dialog-close, .relay-tooltip),
+  :is(.relay-dialog, .material-sheet, .material-overlay) :is(input, textarea, select) { transition: none !important; }
+}

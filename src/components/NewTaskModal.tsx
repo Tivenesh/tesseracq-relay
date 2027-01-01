@@ -6,11 +6,12 @@ import { allAgentSpecs, type AgentKind } from '../lib/agents';
 import { reportInvokeFailure } from '../lib/errorReporter';
 import { knownRepoPaths, launchTask, repoPathForTerminal, type TaskProfile } from '../lib/tasks';
 import { cancelTaskSetup, type LaunchPhase } from '../lib/taskSetup';
+import { nextAgentFor, rememberHandoffReceiver } from '../lib/handoffReceiver';
 import { useAppStore } from '../store/appStore';
 import { useAgentRegistryStore } from '../store/agentRegistryStore';
 import { useTerminalStore } from '../store/terminalStore';
 import { toast } from '../store/toastStore';
-import { AgentPicker } from './AgentPicker';
+import { AgentRoute } from './relay/AgentRoute';
 import { Modal } from './ui/Modal';
 import './NewTaskModal.css';
 
@@ -36,6 +37,9 @@ export function NewTaskModal() {
     const kind = active?.config.agent;
     return kind && allAgentSpecs().some((s) => s.kind === kind) ? kind : 'claude';
   });
+  const [nextAgent, setNextAgent] = useState<AgentKind>(() => nextAgentFor(agent, draft?.nextAgent));
+  const agentAvailable = allAgentSpecs().some(s => s.kind === agent);
+  const receiverAvailable = allAgentSpecs().some(s => s.kind === nextAgent);
   const [baseBranch, setBaseBranch] = useState('');
   const [branches, setBranches] = useState<string[]>([]);
   const [currentBranch, setCurrentBranch] = useState<string | null>(null);
@@ -84,7 +88,10 @@ export function NewTaskModal() {
     if (source !== 'profile' || !profile) return;
     repoRevision.current += 1;
     setRepoPath(profile.working_directory);
-    if (allAgentSpecs().some((s) => s.kind === profile.agent)) setAgent(profile.agent);
+    if (allAgentSpecs().some((s) => s.kind === profile.agent)) {
+      setAgent(profile.agent);
+      setNextAgent(previous => nextAgentFor(profile.agent, previous));
+    }
   }, [source, profile]);
 
   // Uses start_task's trust rule, so any repo the modal can launch in lists
@@ -122,11 +129,12 @@ export function NewTaskModal() {
     setError('');
     setupRunId.current = crypto.randomUUID();
     try {
-      await launchTask({
+      const sessionId = await launchTask({
         repoPath, title, agent, baseBranch, branchName, titleAsPrompt,
         setupRunId: setupRunId.current, onPhase: setPhase,
         profile: source === 'profile' ? profile : null,
       });
+      rememberHandoffReceiver(sessionId, nextAgent);
       const app = useAppStore.getState();
       app.setSplitMode(false);
       if (app.gridMode) app.toggleGridMode();
@@ -146,7 +154,8 @@ export function NewTaskModal() {
     }
   };
 
-  const canSubmit = !busy && repoPath.trim() !== '' && title.trim() !== '' && (source === 'folder' || !!profile);
+  const canSubmit = !busy && agentAvailable && receiverAvailable && agent !== nextAgent
+    && repoPath.trim() !== '' && title.trim() !== '' && (source === 'folder' || !!profile);
 
   // Race toggle: hand the repo and title over to the New Race modal.
   const switchToRace = () => {
@@ -229,10 +238,18 @@ export function NewTaskModal() {
           </div>
           )}
         </div>
-        <fieldset disabled={busy} className="flex flex-col gap-1 text-[12px] text-text-secondary">
-          <legend className="mb-1">Agent</legend>
-          <AgentPicker value={agent} onChange={setAgent} onAddAgent={() => openAddAgent()} />
-        </fieldset>
+        <div className="relay-new-task-route">
+          <AgentRoute from={agent} to={nextAgent} disabled={busy} onChange={(from, to) => { setAgent(from); setNextAgent(to); }} />
+          <div className="relay-new-task-route-note">
+            <p>From starts this task. To is saved for a later handoff. You review and open that agent yourself.</p>
+            <button type="button" disabled={busy} onClick={() => openAddAgent()}>Add agent</button>
+          </div>
+          {(!agentAvailable || !receiverAvailable) && <p role="alert" className="text-xs text-error">An agent was removed. Choose available agents before starting.</p>}
+          {draft && (!allAgentSpecs().some(s => s.kind === draft.agent) || (draft.nextAgent && !allAgentSpecs().some(s => s.kind === draft.nextAgent)))
+            && <p className="text-xs text-text-secondary">A draft agent is no longer available. Review the selected From and To agents before starting.</p>}
+          {source === 'profile' && profile && !allAgentSpecs().some(s => s.kind === profile.agent)
+            && <p className="text-xs text-text-secondary">This profile's saved agent is unavailable. The selected From agent will start instead.</p>}
+        </div>
         <div className="grid grid-cols-2 gap-3">
           <label className="flex flex-col gap-1 text-[12px] text-text-secondary">
             Base branch

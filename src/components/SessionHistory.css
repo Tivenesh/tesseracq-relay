@@ -1,0 +1,94 @@
+.session-history-modal { width: min(560px, 100%); max-height: calc(100dvh - 32px); display: flex; flex-direction: column; color: rgb(var(--text-primary)); }
+.session-history-modal--populated { width: min(940px, 100%); }
+.session-history-modal .relay-dialog-header > div > svg { color: rgb(var(--text-secondary)); }
+.session-history-empty { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 23px 32px 28px; overflow-y: auto; }
+.session-history-orbit { width: 224px; height: 154px; flex: none; color: #a3adc8; margin-bottom: 10px; }
+.session-history-orbit svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.session-history-orbit-line { stroke: currentColor; stroke-opacity: .27; stroke-width: 1; }
+.session-history-orbit-line--faint { stroke-opacity: .13; }
+.session-history-clock-top { stop-color: #343946; }
+.session-history-clock-bottom { stop-color: #1c1f28; }
+.session-history-clock-inner { stroke: currentColor; stroke-opacity: .1; }
+.session-history-clock-ticks { stroke: currentColor; stroke-opacity: .48; }
+.session-history-clock-hands { stroke: #dfe4f0; }
+.session-history-orbit-dot { fill: var(--accent-primary); }
+.session-history-orbit-satellite { fill: #9daaca; }
+.session-history-empty h3 { margin: 0; font-size: 23px; font-weight: 550; line-height: 1.3; letter-spacing: -.7px; }
+.session-history-empty > p { margin: 12px 0 23px; color: rgb(var(--text-secondary)); font-size: 13px; line-height: 1.75; }
+.session-history-empty > button { min-width: 132px; }
+.session-history-empty-note, .session-history-rail-footer { display: flex; align-items: center; gap: 6px; color: rgb(var(--text-tertiary)); font-size: 10px; }
+.session-history-empty-note { margin-top: 24px; }
+.session-history-state { min-height: 326px; padding: 32px; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 12px; overflow-y: auto; color: rgb(var(--text-secondary)); font-size: 13px; text-align: center; }
+.session-history-state h3 { margin: 4px 0 0; color: rgb(var(--text-primary)); font-size: 18px; font-weight: 550; letter-spacing: -.4px; }
+.session-history-state p { margin: 0; line-height: 1.7; }
+.session-history-state--error > button { margin-top: 8px; }
+.session-history-state-icon, .session-history-preview-icon { display: grid; place-items: center; width: 56px; height: 56px; border: 1px solid var(--relay-line, var(--seam)); background: var(--relay-rail, var(--fill-hover)); border-radius: 18px; color: rgb(var(--text-secondary)); }
+.session-history-workspace { display: grid; grid-template-columns: 264px minmax(0, 1fr); height: min(520px, calc(100dvh - 114px)); min-height: 0; }
+.session-history-rail { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid var(--relay-line, var(--seam)); background: var(--relay-rail, var(--fill-hover)); }
+.session-history-rail-heading { display: flex; align-items: center; justify-content: space-between; flex: none; height: 47px; padding: 0 19px; color: rgb(var(--text-secondary)); font-size: 11px; font-weight: 500; }
+.session-history-count { display: grid; place-items: center; min-width: 22px; height: 19px; border: 1px solid var(--relay-line, var(--seam)); border-radius: 6px; font-size: 10px; font-variant-numeric: tabular-nums; color: rgb(var(--text-tertiary)); }
+.session-history-list { list-style: none; margin: 0; padding: 0 9px 9px; overflow-y: auto; min-height: 0; flex: 1; scrollbar-gutter: stable; }
+.session-history-entry { position: relative; display: flex; align-items: flex-start; margin-bottom: 5px; border: 1px solid transparent; border-radius: 10px; transition: background-color var(--relay-fast, 120ms) var(--relay-ease, ease-out), border-color var(--relay-fast, 120ms) var(--relay-ease, ease-out); }
+.session-history-entry:hover { background: var(--fill-hover); }
+.session-history-entry.is-selected { background: var(--relay-selected, var(--fill-active)); border-color: var(--relay-line, var(--seam)); box-shadow: inset 2px 0 0 color-mix(in srgb, var(--accent-primary) 76%, transparent); }
+.session-history-select { display: flex; flex-direction: column; gap: 5px; flex: 1; min-width: 0; padding: 13px 35px 12px 12px; border-radius: 9px; text-align: left; background: transparent; color: rgb(var(--text-primary)); }
+.session-history-entry-label { display: block; width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; font-weight: 550; line-height: 1.35; }
+.session-history-entry-date { color: rgb(var(--text-secondary)); font-size: 10px; line-height: 1.5; }
+.session-history-entry-duration { display: flex; gap: 4px; align-items: center; color: rgb(var(--text-tertiary)); font-size: 10px; line-height: 1.5; }
+.session-history-delete { position: absolute; right: 7px; top: 8px; display: grid; place-items: center; width: 25px; height: 25px; border-radius: 6px; opacity: 0; color: rgb(var(--text-secondary)); transition: opacity var(--relay-fast, 120ms), background-color var(--relay-fast, 120ms), color var(--relay-fast, 120ms); }
+.session-history-entry:hover .session-history-delete, .session-history-entry:focus-within .session-history-delete, .session-history-delete:disabled { opacity: 1; }
+.session-history-delete:hover:not(:disabled) { background: color-mix(in srgb, var(--error, #e57373) 12%, transparent); color: var(--error, #e57373); }
+.session-history-delete:disabled { cursor: wait; }
+.session-history-rail-footer { padding: 13px 18px; border-top: 1px solid var(--relay-line, var(--seam)); flex: none; }
+.session-history-preview { min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.session-history-log-view { min-width: 0; min-height: 0; display: flex; flex-direction: column; height: 100%; }
+.session-history-log-heading { display: flex; align-items: center; gap: 11px; min-height: 78px; flex: none; padding: 16px 22px; border-bottom: 1px solid var(--relay-line, var(--seam)); }
+.session-history-log-heading > div { min-width: 0; }
+.session-history-log-icon { width: 34px; height: 38px; display: grid; place-items: center; border: 1px solid var(--relay-line, var(--seam)); border-radius: 9px; color: rgb(var(--text-secondary)); background: var(--relay-rail, var(--fill-hover)); flex: none; }
+.session-history-log-heading h3 { margin: 0; font-size: 13px; font-weight: 550; line-height: 1.5; overflow-wrap: anywhere; }
+.session-history-log-heading p { margin: 4px 0 0; color: rgb(var(--text-tertiary)); font-size: 10px; line-height: 1.5; }
+.session-history-log-content { flex: 1; min-height: 0; overflow: auto; scrollbar-gutter: stable; }
+.session-history-log-content pre { margin: 0; min-height: 100%; padding: 21px 23px; color: rgb(var(--text-secondary)); font-family: 'JetBrains Mono', monospace; font-size: 11px; line-height: 1.8; white-space: pre-wrap; overflow-wrap: anywhere; tab-size: 4; }
+.session-history-log-content pre:focus-visible { outline-offset: -4px; }
+.session-history-log-state { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; height: 100%; min-height: 140px; padding: 24px; color: rgb(var(--text-secondary)); text-align: center; font-size: 12px; }
+.session-history-log-state > p { margin: 0; line-height: 1.6; }
+.session-history-log-state > span:not(.session-history-preview-icon) { color: rgb(var(--text-tertiary)); font-size: 11px; line-height: 1.6; }
+.session-history-log-state h3 { margin: 8px 0 0; font-size: 17px; font-weight: 500; letter-spacing: -.4px; color: rgb(var(--text-primary)); }
+.session-history-delete-error { display: flex; align-items: center; gap: 8px; flex: none; padding: 10px 18px; border-bottom: 1px solid var(--relay-line, var(--seam)); color: rgb(var(--text-primary)); background: color-mix(in srgb, var(--error, #e57373) 8%, transparent); font-size: 12px; line-height: 1.6; }
+.session-history-delete-error svg { flex: none; color: var(--error, #e57373); }
+.session-history-arrival { animation: session-history-arrive var(--relay-enter, 230ms) var(--relay-ease, ease-out) both; }
+.session-history-spinner { animation: session-history-spin 1s linear infinite; flex: none; }
+@keyframes session-history-arrive { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes session-history-spin { to { transform: rotate(360deg); } }
+:root[data-theme="light"] .session-history-orbit { color: #657598; }
+:root[data-theme="light"] .session-history-clock-top { stop-color: #fff; }
+:root[data-theme="light"] .session-history-clock-bottom { stop-color: #e3e7f0; }
+:root[data-theme="light"] .session-history-clock-hands { stroke: #424d65; }
+:root[data-theme="light"] .session-history-orbit-satellite { fill: #7181a2; }
+:root[data-reduce-motion="true"] .session-history-arrival, :root[data-reduce-motion="true"] .session-history-spinner { animation: none; }
+@media (prefers-reduced-motion: reduce) { .session-history-arrival, .session-history-spinner { animation: none; } }
+@media (hover: none) { .session-history-delete { opacity: 1; } }
+@media (max-width: 660px) {
+  .session-history-workspace { grid-template-columns: 205px minmax(0, 1fr); }
+  .session-history-log-heading { padding: 14px; gap: 8px; }
+  .session-history-log-content pre { padding: 16px; }
+  .session-history-log-heading p { font-size: 9px; }
+  .session-history-log-prompt { padding: 16px; }
+}
+@media (max-width: 480px) {
+  .session-history-empty { padding-inline: 20px; }
+  .session-history-empty h3 { font-size: 21px; }
+  .session-history-workspace { display: flex; flex-direction: column; height: min(620px, calc(100dvh - 90px)); }
+  .session-history-rail { max-height: 42%; flex: 0 0 42%; border-right: 0; border-bottom: 1px solid var(--relay-line, var(--seam)); }
+  .session-history-rail-heading { height: 35px; }
+  .session-history-rail-footer { display: none; }
+  .session-history-preview { flex: 1; }
+  .session-history-log-heading { min-height: 62px; padding-block: 10px; }
+}
+@media (max-height: 520px) {
+  .session-history-empty { padding-block: 8px 16px; }
+  .session-history-orbit { width: 168px; height: 115px; margin-bottom: 0; }
+  .session-history-empty > p { margin-block: 9px 15px; }
+  .session-history-empty-note { margin-top: 14px; }
+  .session-history-state { min-height: 240px; }
+}

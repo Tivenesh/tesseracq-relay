@@ -1,3 +1,4 @@
+import './RelayWorkspace.css';
 import { useState, useEffect, useRef, useMemo } from 'react';
 import { Modal } from './ui/Modal';
 import { invoke } from '@tauri-apps/api/core';
@@ -94,7 +95,7 @@ function ChipButton({
   );
 }
 
-export function CommandPalette() {
+export function CommandPalette({ onToggleSidebar }: { onToggleSidebar?: () => void } = {}) {
   const { closeCommandPalette } = useAppStore();
   const paletteUsage = useAppStore((s) => s.paletteUsage);
   const recordPaletteUse = useAppStore((s) => s.recordPaletteUse);
@@ -205,7 +206,7 @@ export function CommandPalette() {
             },
           }));
         })(),
-        { label: 'Toggle Sidebar', description: 'Show or hide the sidebar', icon: PanelLeft, shortcut: 'Ctrl+B', action: () => { useAppStore.getState().toggleSidebar(); closeCommandPalette(); } },
+        { label: 'Toggle Sidebar', description: 'Show or hide the sidebar', icon: PanelLeft, shortcut: 'Ctrl+B', action: () => { (onToggleSidebar ?? useAppStore.getState().toggleSidebar)(); closeCommandPalette(); } },
         { label: 'Open Settings', description: 'Open application settings', icon: Settings, shortcut: 'Ctrl+,', action: () => { useAppStore.getState().openSettings(); closeCommandPalette(); } },
         { label: 'Toggle Grid View', description: 'Switch between tab and grid view', icon: LayoutGrid, shortcut: 'Ctrl+G', action: () => { useAppStore.getState().toggleGridMode(); closeCommandPalette(); } },
         { label: 'Toggle Hints Panel', description: 'Show or hide Claude Code hints', icon: Lightbulb, shortcut: 'F1', action: () => { useAppStore.getState().toggleHints(); closeCommandPalette(); } },
@@ -281,7 +282,7 @@ export function CommandPalette() {
     }
 
     return result;
-  }, [terminals, hints, snippets, activeTerminalId, closeCommandPalette, setActiveTerminal, writeToTerminal, prefixMode, activeSourceId]);
+  }, [terminals, hints, snippets, activeTerminalId, closeCommandPalette, setActiveTerminal, writeToTerminal, prefixMode, activeSourceId, onToggleSidebar]);
 
   // Task C: each surviving result also carries the match positions for
   // label + description so the renderer can highlight the matched chars.
@@ -421,10 +422,10 @@ export function CommandPalette() {
       onClose={closeCommandPalette}
       closeOn="doubleClick"
       ariaLabel="Command palette"
-      panelClassName="w-full max-w-[640px] max-h-[calc(100vh-64px)] flex flex-col"
+      panelClassName="relay-command-palette w-full max-w-[640px] max-h-[calc(100vh-64px)] flex flex-col"
     >
           {/* Search Input */}
-          <div className="p-4 border-b border-seam shrink-0">
+          <div className="relay-palette-search p-4 border-b border-seam shrink-0">
             <div className="relative flex items-center">
               <Search size={17} className="absolute left-3 text-text-secondary" />
               <input
@@ -448,7 +449,7 @@ export function CommandPalette() {
           <div
             role="group"
             aria-label="Filter by source"
-            className="px-4 py-2.5 flex shrink-0 items-center gap-1 border-b border-seam overflow-x-auto scrollbar-none"
+            className="relay-palette-filters px-4 py-2.5 flex shrink-0 items-center gap-1 border-b border-seam overflow-x-auto scrollbar-none"
           >
             <ChipButton
               label="All"
@@ -502,7 +503,7 @@ export function CommandPalette() {
                       aria-selected={selectedIndex === idx}
                       data-index={idx}
                       onClick={() => runItem(item)}
-                      className={`flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${
+                      className={`relay-palette-option flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-colors ${
                         selectedIndex === idx
                           ? 'bg-elevation-3 text-text-primary'
                           : 'hover:bg-fill-hover text-text-secondary'

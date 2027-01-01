@@ -10,6 +10,7 @@ import { sendPrompt } from '../lib/promptSend';
 import { reportInvokeFailure } from '../lib/errorReporter';
 import { toast } from '../store/toastStore';
 import { useNotification } from './useNotification';
+import { autoHandoffInFlight, disarmAllAutoHandoffs, markResumeInFlight, runAutoHandoffs, useAutoHandoffStore } from '../lib/autoHandoff';
 
 export const LIMITS_POLL_MS = 5000;
 const CLOCK_MS = 30_000;
@@ -36,6 +37,7 @@ type Notify = (title: string, body: string) => Promise<void>;
 /** Send at most one due resume. The next due session goes on the next tick,
  *  so several limited sessions do not all start in the same second. */
 export async function runDueResume(notify: Notify, now = Date.now()): Promise<void> {
+  if (autoHandoffInFlight()) return;
   const { resumes, cancel } = useUsageLimitStore.getState();
   const { terminals, terminalStates } = useTerminalStore.getState();
   for (const [id, resume] of Object.entries(resumes)) {
@@ -60,11 +62,14 @@ export async function runDueResume(notify: Notify, now = Date.now()): Promise<vo
       void notify('Session not resumed', `${name}: ${blocker}`);
     } else {
       try {
+        markResumeInFlight(id, true);
         await sendPrompt(id, RESUME_PROMPT);
         toast.success(`${name} resumed`, 'The usage limit has reset.');
       } catch (err) {
         toast.error(`Could not resume ${name}`, 'Open the session and continue it there.');
         reportInvokeFailure('write_to_terminal', err);
+      } finally {
+        markResumeInFlight(id, false);
       }
     }
     return;
@@ -84,6 +89,7 @@ export function useUsageLimits(): void {
 
   useEffect(() => {
     if (!enabled) {
+      disarmAllAutoHandoffs();
       useUsageLimitStore.setState({ byId: {}, resumes: {} });
       return;
     }
@@ -91,15 +97,34 @@ export function useUsageLimits(): void {
     let polling = false;
     let resuming = false;
     const poll = () => {
-      if (polling || document.hidden) return;
-      const ids = [...useTerminalStore.getState().terminals.keys()];
+      if (cancelled || polling || document.hidden && Object.keys(useAutoHandoffStore.getState().armed).length === 0) return;
+      const requested = new Map([...useTerminalStore.getState().terminals].map(([id, terminal]) => [id, {
+        agent: terminal.config.agent, cwd: terminal.config.working_directory,
+        createdAt: terminal.config.created_at, sessionId: terminal.config.claude_session_id,
+      }]));
+      const ids = [...requested.keys()];
       if (ids.length === 0) {
         useUsageLimitStore.getState().replace({});
         return;
       }
       polling = true;
       invoke<Record<string, SessionLimits> | null>('get_usage_limits', { ids })
-        .then((res) => { if (!cancelled) useUsageLimitStore.getState().replace(res ?? {}); })
+        .then((res) => {
+          const isCurrent = () => !cancelled && useAppStore.getState().usageLimitsEnabled;
+          if (!isCurrent()) return;
+          const live = useTerminalStore.getState().terminals;
+          const current = Object.fromEntries(Object.entries(res ?? {}).filter(([id, limits]) => {
+            const expected = requested.get(id);
+            const terminal = live.get(id);
+            return !!expected && !!terminal && expected.agent === terminal.config.agent
+              && expected.cwd === terminal.config.working_directory && expected.createdAt === terminal.config.created_at
+              && expected.sessionId === terminal.config.claude_session_id
+              && (!limits.binding || limits.binding.cwd === expected.cwd
+                && (!expected.sessionId || limits.binding.session_id === expected.sessionId));
+          }));
+          useUsageLimitStore.getState().replace(current);
+          void runAutoHandoffs(isCurrent);
+        })
         // Background poller: a failed tick keeps the last reading and the next
         // tick retries; Rust already reports real read failures via report_bg.
         .catch(() => {})
@@ -117,6 +142,7 @@ export function useUsageLimits(): void {
     document.addEventListener('visibilitychange', poll);
     return () => {
       cancelled = true;
+      disarmAllAutoHandoffs();
       window.clearInterval(timer);
       document.removeEventListener('visibilitychange', poll);
     };

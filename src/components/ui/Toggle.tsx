@@ -25,7 +25,7 @@ export function Toggle({ checked, onChange, disabled = false, size = 'md', ariaL
       aria-label={ariaLabel}
       disabled={disabled}
       onClick={() => !disabled && onChange(!checked)}
-      className={`relative ${track} rounded-full flex-shrink-0 ring-1 ring-inset transition-colors duration-150 ${
+      className={`relay-toggle relative ${track} rounded-full flex-shrink-0 ring-1 ring-inset transition-colors duration-150 ${
         checked ? 'bg-accent-primary ring-transparent' : 'bg-fill-active ring-seam'
       } ${disabled ? 'opacity-50 cursor-default' : ''} ${className}`}
     >

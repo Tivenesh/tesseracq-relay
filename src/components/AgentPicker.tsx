@@ -1,3 +1,4 @@
+import './RelayWorkspace.css';
 import { Check, Plus } from 'lucide-react';
 import { allAgentSpecs, isCustomAgent, type AgentKind } from '../lib/agents';
 import { BrandIcon } from './BrandIcon';
@@ -18,7 +19,7 @@ export function AgentPicker({ value, onChange, onAddAgent, className = '' }: Age
     : tileCount === 4 ? 'grid-cols-4'
     : 'grid-cols-3';
   return (
-    <div className={`grid ${cols} gap-2 ${className}`}>
+    <div data-tile-count={tileCount} className={`relay-agent-picker grid ${cols} gap-2 ${className}`}>
       {specs.map((spec) => {
         const selected = spec.kind === value;
         return (
@@ -27,7 +28,7 @@ export function AgentPicker({ value, onChange, onAddAgent, className = '' }: Age
             type="button"
             aria-pressed={selected}
             onClick={() => onChange(spec.kind)}
-            className={`relative min-w-0 flex flex-col items-center justify-center gap-2.5 px-2 py-4 rounded-xl border transition-colors duration-100 ${
+            className={`relay-agent-tile relative min-w-0 flex flex-col items-center justify-center gap-2.5 px-2 py-4 rounded-xl border transition-colors duration-100 ${
               selected
                 ? 'bg-elevation-3 border-[var(--accent-label)]'
                 : 'bg-elevation-2 border-seam hover:bg-elevation-3 hover:border-seam-strong'
@@ -46,7 +47,7 @@ export function AgentPicker({ value, onChange, onAddAgent, className = '' }: Age
         <button
           type="button"
           onClick={onAddAgent}
-          className="min-w-0 flex flex-col items-center justify-center gap-2.5 px-2 py-4 rounded-xl border border-dashed border-seam-strong text-text-secondary hover:text-text-primary hover:bg-fill-hover transition-colors"
+          className="relay-agent-add min-w-0 flex flex-col items-center justify-center gap-2.5 px-2 py-4 rounded-xl border border-dashed border-seam-strong text-text-secondary hover:text-text-primary hover:bg-fill-hover transition-colors"
         >
           <Plus size={18} strokeWidth={2.25} />
           <p className="text-[12px] font-medium leading-tight">Add agent</p>

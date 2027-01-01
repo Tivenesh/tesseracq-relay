@@ -46,6 +46,12 @@ pub struct LimitHit {
 }
 
 /// What one session last reported about its account.
+#[derive(Serialize, Debug, Clone, PartialEq)]
+pub struct LimitBinding {
+    pub session_id: String,
+    pub cwd: String,
+}
+
 #[derive(Serialize, Debug, Clone, PartialEq, Default)]
 pub struct SessionLimits {
     /// When the agent reported `windows`, Unix milliseconds.
@@ -53,6 +59,11 @@ pub struct SessionLimits {
     pub windows: Vec<LimitWindow>,
     /// Set while the session's newest turn ended on a usage limit.
     pub hit: Option<LimitHit>,
+    /// Explicit provider refusal only, never inferred from a full quota.
+    /// Its timestamp belongs to the refusal event, not the quota reading.
+    pub refusal: Option<LimitHit>,
+    /// Live provider binding used to obtain this reading. Parsers leave it unset.
+    pub binding: Option<LimitBinding>,
 }
 
 fn timestamp_ms(v: &Value) -> i64 {
@@ -91,7 +102,7 @@ fn codex_limits(v: &Value) -> Option<SessionLimits> {
         Some(_) => Some(hit_for(at, exhausted)),
         None => exhausted.map(|w| hit_for(at, Some(w))),
     };
-    Some(SessionLimits { at, windows, hit })
+    Some(SessionLimits { at, windows, hit, ..Default::default() })
 }
 
 /// The used-up window that resets last: work resumes only after it.
@@ -128,13 +139,20 @@ fn codex_limits_in(text: &str) -> Option<SessionLimits> {
             Some("error") => {
                 let info = payload.and_then(|p| p.get("codex_error_info")).and_then(Value::as_str);
                 if info == Some("usage_limit_exceeded") && refused_at.is_none() {
-                    refused_at = Some(timestamp_ms(&v));
+                    let at = timestamp_ms(&v);
+                    if at > 0 {
+                        refused_at = Some(at);
+                    }
                 }
             }
             Some("token_count") => {
                 if let Some(mut limits) = codex_limits(&v) {
-                    if let (Some(at), None) = (refused_at, &limits.hit) {
-                        limits.hit = Some(hit_for(at, None));
+                    if let Some(at) = refused_at.filter(|at| *at >= limits.at) {
+                        let refusal = hit_for(at, exhausted_window(&limits.windows));
+                        if limits.hit.is_none() {
+                            limits.hit = Some(refusal.clone());
+                        }
+                        limits.refusal = Some(refusal);
                     }
                     return Some(limits);
                 }
@@ -142,7 +160,10 @@ fn codex_limits_in(text: &str) -> Option<SessionLimits> {
             _ => {}
         }
     }
-    None
+    refused_at.map(|at| {
+        let refusal = hit_for(at, None);
+        SessionLimits { at, windows: Vec::new(), hit: Some(refusal.clone()), refusal: Some(refusal), binding: None }
+    })
 }
 
 /// The limit Claude's newest main-thread turn ended on, if any. A real reply
@@ -169,7 +190,12 @@ fn claude_limits_in(text: &str) -> Option<SessionLimits> {
                 _ => None, // per-model and other limits
             };
             let resets_at = quota.get("resetsAt").and_then(Value::as_i64);
-            return Some(SessionLimits { at, windows: Vec::new(), hit: Some(LimitHit { at, resets_at, window_minutes }) });
+            let hit = LimitHit { at, resets_at, window_minutes };
+            let explicit = at > 0
+                && v.get("apiError").and_then(Value::as_str) == Some("usage_limit_reached")
+                && v.get("isApiErrorMessage").and_then(Value::as_bool) == Some(true)
+                && quota.get("status").and_then(Value::as_str) == Some("rejected");
+            return Some(SessionLimits { at, windows: Vec::new(), hit: Some(hit.clone()), refusal: explicit.then_some(hit), binding: None });
         }
         let model = v.get("message").and_then(|m| m.get("model")).and_then(Value::as_str);
         if model != Some("<synthetic>") {
@@ -213,14 +239,18 @@ fn cache() -> MutexGuard<'static, HashMap<String, Entry>> {
 /// status line reported. Blocking: call from `spawn_blocking`.
 pub fn limits_for_terminal(id: &str, agent: &AgentKind, session_id: &str, cwd: &str) -> Option<SessionLimits> {
     let limits = transcript_limits(id, agent, session_id, cwd);
-    with_live_quota(limits, crate::status_line::reading_for(id))
+    with_live_quota(limits, crate::status_line::reading_for(id)).map(|mut limits| {
+        limits.binding = Some(LimitBinding { session_id: session_id.to_string(), cwd: cwd.to_string() });
+        limits
+    })
 }
 
 /// The status line knows the quota, the transcript knows whether the last turn
 /// was refused.
 fn with_live_quota(limits: Option<SessionLimits>, live: Option<(i64, Vec<LimitWindow>)>) -> Option<SessionLimits> {
     let Some((at, windows)) = live else { return limits };
-    Some(SessionLimits { at, windows, hit: limits.and_then(|l| l.hit) })
+    let previous = limits.unwrap_or_default();
+    Some(SessionLimits { at, windows, hit: previous.hit, refusal: previous.refusal, binding: previous.binding })
 }
 
 /// Re-read only when the transcript changed.
@@ -300,6 +330,50 @@ mod tests {
         assert!(limits_in(&refused, &AgentKind::Codex).unwrap().hit.is_some());
         let recovered = format!("{refused}\n{}", codex(1.0, 0.0, "null"));
         assert_eq!(limits_in(&recovered, &AgentKind::Codex).unwrap().hit, None);
+    }
+
+    #[test]
+    fn explicit_refusal_is_separate_from_quota_and_keeps_its_own_timestamp() {
+        let full = limits_in(&codex(100.0, 0.0, "null"), &AgentKind::Codex).unwrap();
+        assert!(full.hit.is_some());
+        assert_eq!(full.refusal, None);
+        let text = format!("{}\n{}", codex(100.0, 0.0, "null"), CODEX_REFUSED);
+        let refused = limits_in(&text, &AgentKind::Codex).unwrap();
+        assert_eq!(refused.at, 1797257661117);
+        assert_eq!(refused.refusal.as_ref().unwrap().at, 1797257700000);
+        assert_eq!(refused.refusal.as_ref().unwrap().window_minutes, Some(300));
+        let alone = limits_in(CODEX_REFUSED, &AgentKind::Codex).unwrap();
+        assert_eq!(alone.refusal.unwrap().at, 1797257700000);
+        assert!(alone.windows.is_empty());
+    }
+
+    #[test]
+    fn stale_or_unstamped_codex_refusal_cannot_trigger_a_switch() {
+        let stale = CODEX_REFUSED.replace("14:15:00.000Z", "14:10:00.000Z");
+        let text = format!("{}\n{stale}", codex(1.0, 0.0, "null"));
+        assert_eq!(limits_in(&text, &AgentKind::Codex).unwrap().refusal, None);
+        let invalid = CODEX_REFUSED.replace("2026-12-14T14:15:00.000Z", "invalid");
+        assert_eq!(limits_in(&invalid, &AgentKind::Codex), None);
+        let newer = codex(1.0, 0.0, "null").replace("14:14:21.117Z", "14:16:00.000Z");
+        let recovered = format!("{CODEX_REFUSED}\n{newer}");
+        assert_eq!(limits_in(&recovered, &AgentKind::Codex).unwrap().refusal, None);
+    }
+
+    #[test]
+    fn claude_switch_requires_explicit_timestamped_provider_rejection() {
+        assert!(limits_in(CLAUDE_HIT, &AgentKind::Claude).unwrap().refusal.is_some());
+        for replacement in [
+            CLAUDE_HIT.replace("\"isApiErrorMessage\":true", "\"isApiErrorMessage\":false"),
+            CLAUDE_HIT.replace("\"status\":\"rejected\"", "\"status\":\"allowed\""),
+            CLAUDE_HIT.replace("\"apiError\":\"usage_limit_reached\"", "\"apiError\":\"other\""),
+            CLAUDE_HIT.replace("2026-11-22T14:47:08.247Z", "invalid"),
+        ] {
+            assert_eq!(limits_in(&replacement, &AgentKind::Claude).unwrap().refusal, None);
+        }
+        let recovered = format!("{CLAUDE_HIT}\n{CLAUDE_REPLY}");
+        assert_eq!(limits_in(&recovered, &AgentKind::Claude).unwrap().refusal, None);
+        let live = with_live_quota(limits_in(CLAUDE_HIT, &AgentKind::Claude), Some((1795363200000, Vec::new()))).unwrap();
+        assert_eq!(live.refusal.unwrap().at, 1795358828247);
     }
 
     #[test]

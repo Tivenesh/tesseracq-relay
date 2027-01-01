@@ -6,42 +6,16 @@ import { reportError, reportInvokeFailure } from './lib/errorReporter';
 import { TitleBar } from './components/TitleBar';
 import { SidebarWindowHeader } from './components/titlebar/WindowControls';
 import { Button } from './components/ui/Button';
-import { Sidebar } from './components/Sidebar';
+import { RelayMotion } from './components/ui/RelayMotion';
 import { SidebarResizeHandle } from './components/SidebarResizeHandle';
 import { TerminalTabs } from './components/TerminalTabs';
-import { Inspector } from './components/Inspector';
 import { Splash } from './components/Splash';
-import { SettingsWindow } from './components/settings/SettingsWindow';
-import { ProfileModal } from './components/ProfileModal';
-import { NewTerminalModal } from './components/NewTerminalModal';
-import { AddApiKeyModal } from './components/AddApiKeyModal';
-import { AddAgentModal } from './components/AddAgentModal';
-import { WorkspaceModal } from './components/WorkspaceModal';
-import { WorktreeModal } from './components/WorktreeModal';
-import { NewTaskModal } from './components/NewTaskModal';
-import { NewRaceModal } from './components/NewRaceModal';
-import { OrchestrateModal } from './components/OrchestrateModal';
-import { RaceDecideDialog } from './components/RaceDecideDialog';
 import { subscribeRaceTracking } from './store/raceStore';
 import { subscribeOrchestrator } from './lib/orchestratorRuntime';
-import { FinishTaskDialog } from './components/FinishTaskDialog';
 import { CloseSessionConfirm } from './components/CloseSessionConfirm';
-import { PushModal } from './components/PushModal';
-import { CreatePullRequestModal } from './components/CreatePullRequestModal';
-import { CiRepairModal } from './components/CiRepairModal';
-import { SessionHistory } from './components/SessionHistory';
-import { SnippetsModal } from './components/SnippetsModal';
-const PasteAsFileDrawer = lazy(() => import('./components/PasteAsFileDrawer').then((m) => ({ default: m.PasteAsFileDrawer })));
-const PromptEditorDrawer = lazy(() => import('./components/PromptEditorDrawer').then((m) => ({ default: m.PromptEditorDrawer })));
-import { CommandPalette } from './components/CommandPalette';
 import { SetupWizard } from './components/SetupWizard';
-import { WhatsNewModal } from './components/WhatsNewModal';
-import { ClaudeConfigModal } from './components/ClaudeConfigModal';
 import { PreviewPanel } from './components/PreviewPanel';
 import { BrowserWorkspace } from './components/browser/BrowserWorkspace';
-import { GlobalSearchModal } from './components/GlobalSearchModal';
-import { SessionTimeline } from './components/SessionTimeline';
-import { MemoryEditor } from './components/MemoryEditor';
 import { StatusBar } from './components/StatusBar';
 import { ToastContainer } from './components/ToastContainer';
 import { QuitDialog } from './components/titlebar/QuitDialog';
@@ -62,6 +36,7 @@ import { useAppStore } from './store/appStore';
 import type { SavedTerminalConfig } from './store/appStore';
 import { useAgentRegistryStore } from './store/agentRegistryStore';
 import { useTerminalStore } from './store/terminalStore';
+import { useBrowserStore } from './store/browserStore';
 import { openLearnFor } from './lib/openLearnFor';
 import { shouldAutoLearn } from './lib/learn';
 import { useLearnStore } from './store/learnStore';
@@ -88,6 +63,36 @@ import { listen } from '@tauri-apps/api/event';
 import type { TerminalMetricsPayload } from './lib/sessionMetrics';
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';
+
+// Load unopened surfaces on demand. Each has its own stable Suspense boundary
+// so another surface loading cannot hide the workspace or an exiting dialog.
+const Sidebar = lazy(() => import('./components/Sidebar').then((m) => ({ default: m.Sidebar })));
+const Inspector = lazy(() => import('./components/Inspector').then((m) => ({ default: m.Inspector })));
+const SettingsWindow = lazy(() => import('./components/settings/SettingsWindow').then((m) => ({ default: m.SettingsWindow })));
+const ProfileModal = lazy(() => import('./components/ProfileModal').then((m) => ({ default: m.ProfileModal })));
+const NewTerminalModal = lazy(() => import('./components/NewTerminalModal').then((m) => ({ default: m.NewTerminalModal })));
+const AddApiKeyModal = lazy(() => import('./components/AddApiKeyModal').then((m) => ({ default: m.AddApiKeyModal })));
+const AddAgentModal = lazy(() => import('./components/AddAgentModal').then((m) => ({ default: m.AddAgentModal })));
+const WorkspaceModal = lazy(() => import('./components/WorkspaceModal').then((m) => ({ default: m.WorkspaceModal })));
+const WorktreeModal = lazy(() => import('./components/WorktreeModal').then((m) => ({ default: m.WorktreeModal })));
+const NewTaskModal = lazy(() => import('./components/NewTaskModal').then((m) => ({ default: m.NewTaskModal })));
+const NewRaceModal = lazy(() => import('./components/NewRaceModal').then((m) => ({ default: m.NewRaceModal })));
+const OrchestrateModal = lazy(() => import('./components/OrchestrateModal').then((m) => ({ default: m.OrchestrateModal })));
+const RaceDecideDialog = lazy(() => import('./components/RaceDecideDialog').then((m) => ({ default: m.RaceDecideDialog })));
+const FinishTaskDialog = lazy(() => import('./components/FinishTaskDialog').then((m) => ({ default: m.FinishTaskDialog })));
+const PushModal = lazy(() => import('./components/PushModal').then((m) => ({ default: m.PushModal })));
+const CreatePullRequestModal = lazy(() => import('./components/CreatePullRequestModal').then((m) => ({ default: m.CreatePullRequestModal })));
+const CiRepairModal = lazy(() => import('./components/CiRepairModal').then((m) => ({ default: m.CiRepairModal })));
+const SessionHistory = lazy(() => import('./components/SessionHistory').then((m) => ({ default: m.SessionHistory })));
+const SnippetsModal = lazy(() => import('./components/SnippetsModal').then((m) => ({ default: m.SnippetsModal })));
+const CommandPalette = lazy(() => import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette })));
+const WhatsNewModal = lazy(() => import('./components/WhatsNewModal').then((m) => ({ default: m.WhatsNewModal })));
+const ClaudeConfigModal = lazy(() => import('./components/ClaudeConfigModal').then((m) => ({ default: m.ClaudeConfigModal })));
+const GlobalSearchModal = lazy(() => import('./components/GlobalSearchModal').then((m) => ({ default: m.GlobalSearchModal })));
+const SessionTimeline = lazy(() => import('./components/SessionTimeline').then((m) => ({ default: m.SessionTimeline })));
+const MemoryEditor = lazy(() => import('./components/MemoryEditor').then((m) => ({ default: m.MemoryEditor })));
+const PasteAsFileDrawer = lazy(() => import('./components/PasteAsFileDrawer').then((m) => ({ default: m.PasteAsFileDrawer })));
+const PromptEditorDrawer = lazy(() => import('./components/PromptEditorDrawer').then((m) => ({ default: m.PromptEditorDrawer })));
 
 class ErrorBoundary extends Component<{ children: ReactNode }, { hasError: boolean }> {
   constructor(props: { children: ReactNode }) {
@@ -157,6 +162,27 @@ function App() {
   // telemetry) so it doesn't duplicate those side-effects.
   const { mode, label: windowLabel, initialIds } = getWindowMode();
   const isDetached = mode === 'detached';
+  const browserOpen = useBrowserStore(s => s.open);
+  const gridMode = useAppStore(s => s.gridMode);
+  const blankHome = !isDetached && terminals.size === 0 && !hasOpenFiles && !browserOpen && !gridMode;
+  const [homeNavigationOpen, setHomeNavigationOpen] = useState(false);
+  const visibleSidebar = blankHome ? homeNavigationOpen : sidebarOpen;
+
+  // Home opens without a sidebar while preserving the saved session layout.
+  // Handle the same navigation shortcut locally; normal sessions use the hook.
+  useEffect(() => {
+    if (!blankHome) return;
+    const toggleHomeNavigation = (event: KeyboardEvent) => {
+      if (!(event.ctrlKey || event.metaKey) || event.shiftKey || event.altKey || event.code !== 'KeyB') return;
+      const target = event.target;
+      if (target instanceof Element && target.closest('input, textarea, select, [contenteditable="true"]')) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      setHomeNavigationOpen(value => !value);
+    };
+    window.addEventListener('keydown', toggleHomeNavigation, true);
+    return () => window.removeEventListener('keydown', toggleHomeNavigation, true);
+  }, [blankHome]);
 
   // Detached windows skip the setup gate and render the app directly.
   const [showSetup, setShowSetup] = useState<boolean | null>(isDetached ? false : null);
@@ -911,6 +937,7 @@ function App() {
   }
 
   return (
+    <RelayMotion reduceMotion={uiReduceMotion}>
     <div
       // Frameless window (decorations: false, transparent: true): the pixels
       // outside the rounded shape composite against the desktop, so an OUTER
@@ -975,27 +1002,29 @@ function App() {
           {/* Connected native panels share one canvas and thin separators. */}
           <div className="flex-1 flex min-h-0 overflow-hidden">
             <AnimatePresence mode="wait">
-              {sidebarOpen && (
+              {visibleSidebar && (
                 <div
                   className="h-full overflow-hidden sidebar-slab flex flex-col"
                   style={{ width: sidebarCollapsed ? 'var(--w-rail)' : sidebarWidth, flexShrink: 0 }}
                 >
-                  <SidebarWindowHeader collapsed={sidebarCollapsed} />
+                  {!blankHome && <SidebarWindowHeader collapsed={sidebarCollapsed} />}
+                  {blankHome && <div className="h-[88px] shrink-0" aria-hidden="true" />}
                   <div className="flex-1 min-h-0">
-                    <Sidebar />
+                    <Suspense fallback={null}><Sidebar /></Suspense>
                   </div>
                 </div>
               )}
             </AnimatePresence>
-            {sidebarOpen && !sidebarCollapsed && (
+            {visibleSidebar && !sidebarCollapsed && (
               <SidebarResizeHandle width={sidebarWidth} onWidthChange={setSidebarWidth} />
             )}
 
             <div className="relative flex-1 flex min-w-0">
-              <main className="flex-1 flex flex-col overflow-hidden bg-elevation-0 min-w-0">
+              <main className="flex-1 flex flex-col overflow-hidden bg-elevation-0 min-w-0"
+                style={blankHome ? { containerType: 'inline-size', containerName: 'relay-shell' } : undefined}>
                 {/* Solid toolbar band; TitleBar's controls sit on it, and the
                     content starts below its hairline. */}
-                <div className="toolbar-band h-[var(--h-toolbar)] flex-shrink-0" aria-hidden />
+                {!blankHome && <div className="toolbar-band h-[var(--h-toolbar)] flex-shrink-0" aria-hidden />}
                 <BrowserWorkspace>
                   <TerminalTabs />
                 </BrowserWorkspace>
@@ -1010,7 +1039,7 @@ function App() {
                   >
                     <div className="toolbar-band h-[var(--h-toolbar)] flex-shrink-0" aria-hidden />
                     <div className="flex-1 min-h-0">
-                      <Inspector />
+                      <Suspense fallback={null}><Inspector /></Suspense>
                     </div>
                   </div>
                 )}
@@ -1020,44 +1049,47 @@ function App() {
                 <PreviewPanel />
               </div>
 
-              <TitleBar />
+              <TitleBar homeMode={blankHome} homeNavigationOpen={homeNavigationOpen}
+                onToggleHomeNavigation={() => setHomeNavigationOpen(value => !value)} />
             </div>
           </div>
 
-          {showStatusBar && <StatusBar />}
+          {showStatusBar && !blankHome && <StatusBar />}
 
           <AnimatePresence>
-            {settingsOpen && <SettingsWindow />}
-            {profileModalOpen && <ProfileModal />}
-            {newTerminalModalOpen && <NewTerminalModal />}
-            {addAgentOpen && <AddAgentModal key="add-agent" />}
-            {addKeyOpen && <AddApiKeyModal key="add-key" />}
-            {workspaceModalOpen && <WorkspaceModal />}
-            {worktreeModalOpen && <WorktreeModal />}
-            {newTaskModalOpen && <NewTaskModal key="new-task" />}
-            {newRaceModalOpen && <NewRaceModal key="new-race" />}
+            {settingsOpen && <Suspense key="settings" fallback={null}><SettingsWindow /></Suspense>}
+            {profileModalOpen && <Suspense key="profiles" fallback={null}><ProfileModal /></Suspense>}
+            {newTerminalModalOpen && <Suspense key="new-session" fallback={null}><NewTerminalModal /></Suspense>}
+            {addAgentOpen && <Suspense key="add-agent" fallback={null}><AddAgentModal /></Suspense>}
+            {addKeyOpen && <Suspense key="add-key" fallback={null}><AddApiKeyModal /></Suspense>}
+            {workspaceModalOpen && <Suspense key="workspace" fallback={null}><WorkspaceModal /></Suspense>}
+            {worktreeModalOpen && <Suspense key="worktree" fallback={null}><WorktreeModal /></Suspense>}
+            {newTaskModalOpen && <Suspense key="new-task" fallback={null}><NewTaskModal /></Suspense>}
+            {newRaceModalOpen && <Suspense key="new-race" fallback={null}><NewRaceModal /></Suspense>}
             {/* Orchestrations run in the main window only (it answers the planner). */}
-            {orchestrateModalOpen && !isDetached && <OrchestrateModal key="orchestrate" />}
-            {decideRaceId && <RaceDecideDialog key={`decide-${decideRaceId}`} />}
-            {finishTaskTerminalId && <FinishTaskDialog key={`finish-${finishTaskTerminalId}`} />}
-            {pushModalOpen && <PushModal />}
-            {createPrModalOpen && <CreatePullRequestModal />}
-            {ciRepairTerminalId && <CiRepairModal key={`ci-repair-${ciRepairTerminalId}`} sourceId={ciRepairTerminalId} onClose={closeCiRepair} />}
-            {sessionHistoryOpen && <SessionHistory />}
-            {snippetsModalOpen && <SnippetsModal />}
-            {!isDetached && whatsNewOpen && <WhatsNewModal />}
-            {claudeConfigOpen && <ClaudeConfigModal />}
-            {sessionTimelineOpen && <SessionTimeline />}
-            {memoryEditorOpen && <MemoryEditor />}
+            {orchestrateModalOpen && !isDetached && <Suspense key="orchestrate" fallback={null}><OrchestrateModal /></Suspense>}
+            {decideRaceId && <Suspense key={`decide-${decideRaceId}`} fallback={null}><RaceDecideDialog /></Suspense>}
+            {finishTaskTerminalId && <Suspense key={`finish-${finishTaskTerminalId}`} fallback={null}><FinishTaskDialog /></Suspense>}
+            {pushModalOpen && <Suspense key="push" fallback={null}><PushModal /></Suspense>}
+            {createPrModalOpen && <Suspense key="create-pr" fallback={null}><CreatePullRequestModal /></Suspense>}
+            {ciRepairTerminalId && <Suspense key={`ci-repair-${ciRepairTerminalId}`} fallback={null}><CiRepairModal sourceId={ciRepairTerminalId} onClose={closeCiRepair} /></Suspense>}
+            {sessionHistoryOpen && <Suspense key="history" fallback={null}><SessionHistory /></Suspense>}
+            {snippetsModalOpen && <Suspense key="snippets" fallback={null}><SnippetsModal /></Suspense>}
+            {!isDetached && whatsNewOpen && <Suspense key="whats-new" fallback={null}><WhatsNewModal /></Suspense>}
+            {claudeConfigOpen && <Suspense key="claude-config" fallback={null}><ClaudeConfigModal /></Suspense>}
+            {sessionTimelineOpen && <Suspense key="timeline" fallback={null}><SessionTimeline /></Suspense>}
+            {memoryEditorOpen && <Suspense key="memory" fallback={null}><MemoryEditor /></Suspense>}
           </AnimatePresence>
-          {commandPaletteOpen && <CommandPalette />}
           <AnimatePresence>
-            {globalSearchOpen && <GlobalSearchModal />}
+            {commandPaletteOpen && <Suspense key="commands" fallback={null}><CommandPalette onToggleSidebar={blankHome ? () => setHomeNavigationOpen(value => !value) : undefined} /></Suspense>}
           </AnimatePresence>
-          <Suspense fallback={null}>
-            {pasteDrawerOpen && <PasteAsFileDrawer />}
-            {promptEditorOpen && <PromptEditorDrawer />}
-          </Suspense>
+          <AnimatePresence>
+            {globalSearchOpen && <Suspense key="global-search" fallback={null}><GlobalSearchModal /></Suspense>}
+          </AnimatePresence>
+          <AnimatePresence>
+            {pasteDrawerOpen && <Suspense key="paste-drawer" fallback={null}><PasteAsFileDrawer /></Suspense>}
+            {promptEditorOpen && <Suspense key="prompt-editor" fallback={null}><PromptEditorDrawer /></Suspense>}
+          </AnimatePresence>
         </>
       )}
 
@@ -1101,6 +1133,7 @@ function App() {
       <CloseSessionConfirm />
       <ToastContainer />
     </div>
+    </RelayMotion>
   );
 }
 

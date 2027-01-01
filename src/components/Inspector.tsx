@@ -1,3 +1,4 @@
+import './RelayWorkspace.css';
 import { X, GitCompareArrows, LayoutTemplate, Lightbulb, GraduationCap } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
 import { useAppStore } from '../store/appStore';
@@ -57,7 +58,7 @@ export function Inspector() {
   };
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="relay-inspector relay-workspace-rail h-full flex flex-col">
       {/* Same recessed track as the sidebar navigator; only the active tab
           shows its name so the row always fits (`.inspector-tab*`). */}
       <div className="flex items-center gap-1.5 p-2">
@@ -91,7 +92,7 @@ export function Inspector() {
           </button>
         </Tooltip>
       </div>
-      <div className="flex-1 min-h-0 overflow-hidden">
+      <div key={active} className="relay-workspace-enter flex-1 min-h-0 overflow-hidden">
         {active === 'changes' && <FileChangesPanel />}
         {active === 'workspaces' && <WorkspacesPanel />}
         {active === 'commands' && <HintsPanel />}

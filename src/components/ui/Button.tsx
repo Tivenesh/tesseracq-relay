@@ -46,7 +46,9 @@ export const Button = forwardRef<HTMLButtonElement, ButtonProps>(function Button
       ref={ref}
       type={type ?? 'button'}
       disabled={disabled || loading}
-      className={`inline-flex shrink-0 items-center justify-center rounded-lg border font-medium transition-[background-color,color,opacity,filter] duration-100 ease-out disabled:opacity-50 disabled:cursor-default ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
+      aria-busy={loading || undefined}
+      data-variant={variant}
+      className={`relay-button inline-flex shrink-0 items-center justify-center rounded-lg border font-medium transition-[background-color,color,opacity,filter] duration-100 ease-out disabled:opacity-50 disabled:cursor-default ${VARIANTS[variant]} ${SIZES[size]} ${className}`}
       {...rest}
     >
       {loading ? <Loader2 size={iconSize} className="animate-spin" /> : icon}

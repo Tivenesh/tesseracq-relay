@@ -25,6 +25,10 @@ export interface SessionLimits {
   at: number;
   windows: LimitWindow[];
   hit: LimitHit | null;
+  /** Explicit timestamped provider rejection; a full quota alone is not one. */
+  refusal?: LimitHit | null;
+  /** Live native provider binding used for this reading. */
+  binding?: { session_id: string; cwd: string } | null;
 }
 
 export interface LimitSession {
@@ -72,6 +76,15 @@ export function limitedSessions(sessions: LimitSession[], now: number): LimitSes
   return sessions.filter((s) => {
     const { hit } = s.limits;
     return !!hit && isOpen(hit, now) && !sessions.some((o) => lifts(hit, s.agent, o));
+  });
+}
+
+/** Freshness and opt-in are checked by the handoff coordinator. Keep the
+ * provider refusal separate from quota-only display/resume hits here. */
+export function explicitlyRefusedSessions(sessions: LimitSession[], now: number): LimitSession[] {
+  return sessions.filter((s) => {
+    const refusal = s.limits.refusal;
+    return !!refusal && isOpen(refusal, now) && !sessions.some((o) => lifts(refusal, s.agent, o));
   });
 }
 

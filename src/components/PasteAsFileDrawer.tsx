@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 // Side effect: points @monaco-editor/react at the bundled Monaco. Without it the
 // loader falls back to a CDN script that the CSP blocks, rejects with a DOM Event,
@@ -13,7 +13,8 @@ import { usePasteStore, type PasteEntry } from '../store/pasteStore';
 import { detectKindClient, kindToExt } from '../lib/pasteKind';
 import { toast } from '../store/toastStore';
 import { copyText } from '../lib/clipboard';
-import { drawerMotion } from '../lib/motionTokens';
+import { drawerMotion, stationaryMotion } from '../lib/motionTokens';
+import { RelayMotionSurface, useRelayReducedMotion } from './ui/RelayMotion';
 import { insertIntoPromptBar } from '../lib/terminalFocus';
 
 const EXTENSIONS: { value: string; label: string; lang: string }[] = [
@@ -36,6 +37,7 @@ function formatBytes(n: number): string {
 }
 
 export function PasteAsFileDrawer() {
+  const reducedMotion = useRelayReducedMotion();
   const open = useAppStore((s) => s.pasteDrawerOpen);
   const seed = useAppStore((s) => s.pasteDrawerSeed);
   const closeDrawer = useAppStore((s) => s.closePasteDrawer);
@@ -215,9 +217,7 @@ export function PasteAsFileDrawer() {
   };
 
   return (
-    <AnimatePresence>
-      {open && (
-        <>
+    <RelayMotionSurface>
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -227,8 +227,8 @@ export function PasteAsFileDrawer() {
             onClick={closeDrawer}
           />
           <motion.div
-            {...drawerMotion(540)}
-            className="fixed top-0 right-0 bottom-0 w-[520px] material-overlay rounded-l-xl z-[201] flex flex-col"
+            {...(reducedMotion ? stationaryMotion : drawerMotion(540))}
+            className="relay-edge-drawer fixed top-0 right-0 bottom-0 w-[520px] material-overlay rounded-l-xl z-[201] flex flex-col"
           >
             <div className="flex items-center justify-between px-4 py-3 border-b border-seam">
               <h2 className="text-text-primary text-sm font-medium">Paste as File</h2>
@@ -421,8 +421,6 @@ export function PasteAsFileDrawer() {
               </div>
             </div>
           </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+    </RelayMotionSurface>
   );
 }

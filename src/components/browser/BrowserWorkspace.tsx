@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
-import { useBrowserStore, clampSplit } from '../../store/browserStore';
+import { useBrowserStore, clampSplit, MIN_BROWSER_PX, MIN_TERMINAL_PX } from '../../store/browserStore';
+import { useAppStore } from '../../store/appStore';
 import { BrowserView } from './BrowserView';
+import '../RelayPanes.css';
 
 /**
  * Main card content: the terminals alone, the browser alone, or both side by
@@ -12,23 +14,50 @@ export function BrowserWorkspace({ children }: { children: ReactNode }) {
   const layout = useBrowserStore((s) => s.layout);
   const splitPx = useBrowserStore((s) => s.splitPx);
   const setSplitPx = useBrowserStore((s) => s.setSplitPx);
+  const gridLayout = useAppStore((s) => s.gridMode ? s.gridLayout : null);
+  const gridTerminalCount = useAppStore((s) => s.gridTerminalIds.length);
+  const extraBrowserChrome = useBrowserStore((s) =>
+    (s.bookmarks.length ? 30 : 0) +
+    (s.tabs.find((tab) => tab.id === s.activeTabId)?.notice ? 32 : 0) +
+    (s.pickingTabId && s.pickingTabId === s.activeTabId ? 32 : 0));
 
   const containerRef = useRef<HTMLDivElement>(null);
-  const [containerPx, setContainerPx] = useState(0);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [stackRatio, setStackRatio] = useState(0.45);
   const [resizing, setResizing] = useState(false);
-  const dragRef = useRef<{ x: number; width: number } | null>(null);
+  const dragRef = useRef<{ position: number; size: number } | null>(null);
 
   useEffect(() => {
     const el = containerRef.current;
     if (!el) return;
-    const ro = new ResizeObserver(([entry]) => setContainerPx(entry.contentRect.width));
+    const ro = new ResizeObserver(([entry]) => setSize({ width: entry.contentRect.width, height: entry.contentRect.height }));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
   const split = open && layout === 'split';
   const covered = open && !split;
-  const terminalPx = containerPx ? clampSplit(splitPx, containerPx) : splitPx;
+  // Side rails can leave less space than the two horizontal minimums. Stack
+  // only that split, without rewriting the user's saved layout or width.
+  const stacked = split && size.width > 0 && size.width < MIN_TERMINAL_PX + MIN_BROWSER_PX + 7;
+  const availableHeight = Math.max(0, size.height - 7);
+  const [layoutRows, layoutCols] = (gridLayout ?? '1x1').split('x').map(Number);
+  const gridRows = Math.max(layoutRows, Math.ceil(gridTerminalCount / layoutCols));
+  // Match the grid's 84px toolbar, 14px padding, 6px gaps and 96px row floor.
+  // Taller grids scroll their rows instead of squeezing terminal bodies away.
+  const terminalMinimum = gridLayout ? 84 + 14 + gridRows * 96 + (gridRows - 1) * 6 : 132;
+  const browserMinimum = 176 + (size.width <= 280 ? 31 : 0) + extraBrowserChrome;
+  const maxStackTerminal = Math.round(availableHeight - Math.min(browserMinimum, availableHeight * 0.5));
+  const minStackTerminal = Math.min(maxStackTerminal, Math.round(Math.min(terminalMinimum, availableHeight * 0.6)));
+  const clampStack = (px: number) => Math.round(Math.max(minStackTerminal, Math.min(maxStackTerminal, px)));
+  const terminalPx = stacked
+    ? clampStack(availableHeight * stackRatio)
+    : size.width ? clampSplit(splitPx, size.width - 7) : splitPx;
+
+  useEffect(() => {
+    dragRef.current = null;
+    setResizing(false);
+  }, [stacked]);
 
   // Covered terminals must not keep keyboard focus or be tabbable.
   const terminalsRef = useRef<HTMLDivElement>(null);
@@ -42,14 +71,16 @@ export function BrowserWorkspace({ children }: { children: ReactNode }) {
   const onPointerDown = (e: PointerEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.currentTarget.setPointerCapture(e.pointerId);
-    dragRef.current = { x: e.clientX, width: terminalPx };
+    dragRef.current = { position: stacked ? e.clientY : e.clientX, size: terminalPx };
     // Hides the native page (see BrowserView) so it can't swallow the drag.
     setResizing(true);
   };
   const onPointerMove = (e: PointerEvent<HTMLDivElement>) => {
     const start = dragRef.current;
     if (!start) return;
-    setSplitPx(start.width + (e.clientX - start.x), containerPx);
+    const px = start.size + ((stacked ? e.clientY : e.clientX) - start.position);
+    if (stacked) setStackRatio(availableHeight ? clampStack(px) / availableHeight : 0.45);
+    else setSplitPx(px, size.width - 7);
   };
   const endDrag = () => {
     dragRef.current = null;
@@ -57,20 +88,23 @@ export function BrowserWorkspace({ children }: { children: ReactNode }) {
   };
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
     const step = e.shiftKey ? 96 : 24;
-    if (e.key === 'ArrowLeft') setSplitPx(terminalPx - step, containerPx);
-    else if (e.key === 'ArrowRight') setSplitPx(terminalPx + step, containerPx);
-    else return;
+    const decrease = stacked ? 'ArrowUp' : 'ArrowLeft';
+    const increase = stacked ? 'ArrowDown' : 'ArrowRight';
+    if (e.key !== decrease && e.key !== increase) return;
+    const px = terminalPx + (e.key === decrease ? -step : step);
+    if (stacked) setStackRatio(availableHeight ? clampStack(px) / availableHeight : 0.45);
+    else setSplitPx(px, size.width - 7);
     e.preventDefault();
   };
 
   return (
-    <div ref={containerRef} className="relative flex-1 min-h-0 flex">
+    <div ref={containerRef} className={`relay-browser-workspace relative flex-1 min-h-0 min-w-0 flex ${stacked ? 'flex-col' : ''}`} data-stacked={stacked || undefined}>
       {/* Full-width browser covers the terminals instead of re-laying them
           out, so their PTYs are never resized just by opening the browser. */}
       <div
         ref={terminalsRef}
-        className={split ? 'shrink-0 min-w-0 h-full' : 'flex-1 min-w-0 h-full'}
-        style={split ? { width: terminalPx } : undefined}
+        className={split ? 'shrink-0 min-w-0 min-h-0' : 'flex-1 min-w-0 h-full'}
+        style={split ? stacked ? { height: terminalPx, width: '100%' } : { width: terminalPx, height: '100%' } : undefined}
         aria-hidden={covered || undefined}
       >
         {children}
@@ -79,36 +113,34 @@ export function BrowserWorkspace({ children }: { children: ReactNode }) {
       {split && (
         <div
           role="separator"
-          aria-orientation="vertical"
+          aria-orientation={stacked ? 'horizontal' : 'vertical'}
           aria-label="Resize terminal and browser"
           aria-valuenow={terminalPx}
+          aria-valuemin={stacked ? minStackTerminal : MIN_TERMINAL_PX}
+          aria-valuemax={stacked ? maxStackTerminal : size.width ? Math.max(MIN_TERMINAL_PX, size.width - MIN_BROWSER_PX - 7) : undefined}
+          aria-valuetext={`${terminalPx} pixels ${stacked ? 'high' : 'wide'}`}
           tabIndex={0}
-          title="Drag to resize"
+          title={stacked ? 'Drag or use Up and Down to resize' : 'Drag or use Left and Right to resize'}
           onPointerDown={onPointerDown}
           onPointerMove={onPointerMove}
           onPointerUp={endDrag}
           onPointerCancel={endDrag}
+          onLostPointerCapture={endDrag}
           onKeyDown={onKeyDown}
-          className="group w-[7px] shrink-0 flex justify-center cursor-col-resize touch-none outline-none"
+          className={`relay-pane-splitter ${stacked ? 'relay-pane-splitter-stacked' : ''} ${resizing ? 'is-resizing' : ''}`}
           data-testid="browser-split-handle"
         >
-          <div
-            className={`w-0.5 h-full transition-colors ${
-              resizing
-                ? 'bg-accent-primary'
-                : 'bg-seam-strong group-hover:bg-accent-primary/50 group-focus-visible:bg-accent-primary'
-            }`}
-          />
+          <span aria-hidden />
         </div>
       )}
 
       {open && (
-        <div className={split ? 'relative flex-1 min-w-0' : 'absolute left-0 top-0 w-full h-full z-10'}>
+        <div className={split ? 'relative flex-1 min-w-0 min-h-0' : 'absolute left-0 top-0 w-full h-full z-10'}>
           <BrowserView resizing={resizing} />
           {resizing && (
-            <div className="absolute inset-0 z-10 flex items-center justify-center cursor-col-resize">
-              <span className="px-3 py-1.5 rounded-lg bg-elevation-4 text-[12px] font-mono text-text-primary">
-                {terminalPx} px | {Math.max(0, Math.round(containerPx - terminalPx - 7))} px
+            <div className={`relay-pane-resize-overlay absolute inset-0 z-10 flex items-center justify-center ${stacked ? 'cursor-row-resize' : 'cursor-col-resize'}`}>
+              <span className="relay-pane-size">
+                {terminalPx} px <span aria-hidden>·</span> {Math.max(0, Math.round((stacked ? size.height : size.width) - terminalPx - 7))} px
               </span>
             </div>
           )}

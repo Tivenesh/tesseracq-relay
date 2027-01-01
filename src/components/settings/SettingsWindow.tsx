@@ -1,3 +1,4 @@
+import '../RelayWorkspace.css';
 import { useState, useMemo, useEffect, useRef, lazy, Suspense } from 'react';
 import { X } from 'lucide-react';
 import { useDragControls } from 'framer-motion';
@@ -82,7 +83,11 @@ export function SettingsWindow() {
     let raf = 0;
     const tryScroll = () => {
       const el = scrollRef.current?.querySelector(`[data-page-key="${target}"]`);
-      if (el) el.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      if (el) {
+        const reduceMotion = document.documentElement.dataset.reduceMotion === 'true'
+          || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        el.scrollIntoView({ block: 'start', behavior: reduceMotion ? 'auto' : 'smooth' });
+      }
       else if (frames++ < 30) raf = requestAnimationFrame(tryScroll);
     };
     raf = requestAnimationFrame(tryScroll);
@@ -98,10 +103,10 @@ export function SettingsWindow() {
       ariaLabel="Settings"
       closeOn="click"
       dragControls={dragControls}
-      panelClassName="grid grid-rows-[52px_minmax(0,1fr)] w-[92vw] max-w-[1080px] h-[84vh] max-h-[780px]"
+      panelClassName="relay-settings grid grid-rows-[52px_minmax(0,1fr)] w-[92vw] max-w-[1080px] h-[84vh] max-h-[780px]"
     >
       <div
-        className="flex items-center justify-between px-5 border-b border-seam cursor-move select-none touch-none"
+        className="relay-dialog-header flex items-center justify-between px-5 border-b border-seam cursor-move select-none touch-none"
         onPointerDown={(event) => {
           if (event.button !== 0 || !(event.target instanceof Element)) return;
           if (event.target.closest('button, input, [data-no-drag]')) return;
@@ -111,7 +116,7 @@ export function SettingsWindow() {
         <span className="text-text-primary text-[13px] font-semibold">Settings <span className="ml-2 font-normal text-text-secondary">Tesseracq Relay</span></span>
         <button
           onClick={closeSettings}
-          className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-fill-hover text-text-secondary hover:text-text-primary transition-colors"
+          className="relay-dialog-close w-7 h-7 flex items-center justify-center rounded-lg hover:bg-fill-hover text-text-secondary hover:text-text-primary transition-colors"
           title="Close (Esc)"
           aria-label="Close settings"
         >
@@ -119,7 +124,7 @@ export function SettingsWindow() {
         </button>
       </div>
 
-      <div className="grid grid-cols-[192px_minmax(0,1fr)] lg:grid-cols-[224px_minmax(0,1fr)] overflow-hidden">
+      <div className="relay-settings-layout grid grid-cols-[192px_minmax(0,1fr)] lg:grid-cols-[224px_minmax(0,1fr)] overflow-hidden">
         <SettingsNav
           active={active}
           onSelect={setActive}
@@ -128,7 +133,7 @@ export function SettingsWindow() {
           highlightedPages={highlightedPages}
         />
         {/* Keyed by section so switching sections starts at the top. */}
-        <div key={section.id} ref={scrollRef} className="overflow-y-auto px-6 py-7 lg:px-9">
+        <div key={section.id} ref={scrollRef} className="relay-settings-content relay-workspace-enter overflow-y-auto px-6 py-7 lg:px-9">
           <header className="mb-7">
             <h2 className="text-text-primary text-[22px] tracking-tight font-semibold">{section.label}</h2>
             <p className="text-text-secondary text-[12px] leading-relaxed mt-1.5">{section.description}</p>

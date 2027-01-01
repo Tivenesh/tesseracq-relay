@@ -44,4 +44,20 @@ describe('local title bar', () => {
     expect(startDragging).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole('dialog')).toBeNull();
   });
+  it('keeps home navigation, settings, view and caption controls without a second brand', () => {
+    const toggle = vi.fn();
+    useAppStore.setState({ sidebarOpen: true });
+    render(<TitleBar homeMode homeNavigationOpen={false} onToggleHomeNavigation={toggle} />);
+    expect(screen.getAllByText('Workspace')).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+    expect(toggle).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Open navigation' }).getAttribute('aria-keyshortcuts')).toBe('Control+B');
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    expect(useAppStore.getState().settingsOpen).toBe(true);
+    expect(screen.getByLabelText('View options')).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Minimize' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Maximize' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Quit Tesseracq Relay' })).toBeTruthy();
+    expect(screen.queryByText('Tesseracq Relay')).toBeNull();
+  });
 });

@@ -241,7 +241,7 @@ interface AppState {
   newTaskModalOpen: boolean;
   newTaskRepoPath: string | null;
   /** Ephemeral home composer input; cleared on every ordinary open and close. */
-  newTaskDraft: { title: string; agent: AgentKind } | null;
+  newTaskDraft: { title: string; agent: AgentKind; nextAgent?: AgentKind } | null;
   finishTaskTerminalId: string | null;
   /** Close the terminal after the finish dialog completes (close-triggered). */
   finishTaskCloseAfter: boolean;
@@ -473,7 +473,7 @@ interface AppState {
   setPrBodyTemplate: (template: string) => void;
   setTaskWorktreeRoot: (path: string) => void;
   setTaskSetupFiles: (repoPath: string, files: string[] | null) => void;
-  openNewTaskModal: (repoPath?: string | null, draft?: { title: string; agent: AgentKind }) => void;
+  openNewTaskModal: (repoPath?: string | null, draft?: { title: string; agent: AgentKind; nextAgent?: AgentKind }) => void;
   closeNewTaskModal: () => void;
   openNewRaceModal: (repoPath?: string | null, prompt?: string | null) => void;
   closeNewRaceModal: () => void;

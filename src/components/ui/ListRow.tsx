@@ -57,7 +57,7 @@ export const ListRow = forwardRef<HTMLElement, ListRowProps>(function ListRow(
 ) {
   // `min-h` (not `h`) lets multi-line content (e.g. session widget) grow.
   const height = variant === 'compact' ? 'min-h-[22px]' : 'min-h-[26px]';
-  const base = `group relative flex items-center gap-2 w-full px-3 py-0.5 text-left text-text-primary ${height}`;
+  const base = `relay-list-row group relative flex items-center gap-2 w-full px-3 py-0.5 text-left text-text-primary ${height}`;
   const disabledCls = disabled ? 'opacity-50 cursor-default pointer-events-none' : '';
 
   const content = (

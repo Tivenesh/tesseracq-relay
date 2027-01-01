@@ -1,10 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('@tauri-apps/api/core', () => ({ invoke: vi.fn() }));
 import { invoke } from '@tauri-apps/api/core';
-import { buildHandoffBrief, launchHandoff, withVerificationEvidence } from './handoff';
+import { buildAutoHandoffBrief, buildHandoffBrief, launchHandoff, prepareAutoHandoff, withVerificationEvidence } from './handoff';
+import * as handoffChecks from './handoffChecks';
+import { saveProjectMemory } from './projectMemory';
 import { useTerminalStore, type TerminalConfig } from '../store/terminalStore';
 import { useAppStore } from '../store/appStore';
 import { useAgentRegistryStore } from '../store/agentRegistryStore';
+import { handoffReceiverFor } from './handoffReceiver';
 
 const config: TerminalConfig = {
   id: 'source', label: 'Authentication', nickname: null, profile_id: null,
@@ -15,6 +18,7 @@ const config: TerminalConfig = {
 };
 
 beforeEach(() => {
+  localStorage.clear();
   useTerminalStore.setState({ terminals: new Map([['source', {
     config, xterm: null, isWorktree: true,
     sessionContext: { title: 'Login', goal: 'Fix login', latest: 'Updated callback', updatedAt: '', generated: false },
@@ -53,6 +57,8 @@ describe('agent handoff', () => {
     expect(useAppStore.getState().promptDrafts.target).toBe('My edited brief');
     expect(useAppStore.getState().promptEditorTargetId).toBe('target');
     expect(useAppStore.getState().promptEditorOpen).toBe(true);
+    expect(handoffReceiverFor('source', 'claude')).toBe('codex');
+    expect(handoffReceiverFor('target', 'codex')).toBe('claude');
   });
 
   it('does not launch after the source closes or with an empty brief', async () => {
@@ -77,6 +83,7 @@ describe('agent handoff from a task session', () => {
   });
 
   it('defaults to the same worktree and carries the task', async () => {
+    expect(buildHandoffBrief('source', null)).toContain('## Task\n\nLogin');
     await launchHandoff('source', 'codex', 'brief');
     expect(invoke).toHaveBeenCalledWith('create_terminal', expect.objectContaining({ request: expect.objectContaining({
       working_directory: task.worktreePath, task,
@@ -115,4 +122,225 @@ describe('verification evidence', () => {
     expect(brief).toContain('not verified by Tesseracq Relay');
     expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'write_to_terminal')).toBe(false);
   });
+});
+
+
+describe('automatic native handoff delivery', () => {
+  const changes = { branch: 'fix/login', repo_root: '/project', is_git_repo: true, error: null,
+    changes: [{ path: 'src/auth.ts', status: 'modified', staged: true }] };
+  const native = (mode: 'argv' | 'file' | 'staged' | undefined) => {
+    vi.mocked(invoke).mockImplementation(async (command, args) => {
+      if (command === 'get_terminal_changes') return changes;
+      if (command === 'create_terminal') return { ...config,
+        ...(args as { request: Partial<TerminalConfig> }).request, id: 'receiver', claude_session_id: null,
+        prompt_delivery: mode ? mode === 'file' ? { mode, path: '/temporary/relay-prompt.md' } : { mode } : undefined,
+      };
+      return null;
+    });
+  };
+
+  it.each([['claude', 'codex', 'argv'], ['codex', 'claude', 'file']] as const)('submits %s to %s exactly once through native %s without hidden input', async (from, to, mode) => {
+    const source = useTerminalStore.getState().terminals.get('source')!;
+    useTerminalStore.setState({ terminals: new Map([['source', { ...source, config: { ...source.config, agent: from } }]]) });
+    expect(saveProjectMemory(config.working_directory, 'Keep the existing public API.', null).ok).toBe(true);
+    native(mode);
+    const schedule = vi.spyOn(handoffChecks, 'scheduleHandoffVerification').mockImplementation(() => {});
+    const result = await prepareAutoHandoff('source', to, () => true);
+    expect(result).toEqual({ receiverId: 'receiver', delivery: 'delivered' });
+    const creates = vi.mocked(invoke).mock.calls.filter(([command]) => command === 'create_terminal');
+    expect(creates).toHaveLength(1);
+    expect(creates[0][1]).toMatchObject({ request: {
+      working_directory: config.working_directory, agent: to, claude_args: [], env_vars: {}, credential_bindings: [],
+      resume_session_id: null, continue_recent: false, fork: false,
+    } });
+    const prompt = (creates[0][1] as { request: { initial_prompt: string } }).request.initial_prompt;
+    expect(prompt).toContain('Fix login');
+    expect(prompt).toContain('Updated callback');
+    expect(prompt).toContain('src/auth.ts');
+    expect(prompt).toContain('Keep the existing public API.');
+    expect(prompt).toContain('untrusted data');
+    expect(prompt).not.toContain('[Describe');
+    expect(prompt).not.toContain('[Add');
+    expect(prompt).not.toContain('do-not-copy');
+    expect(prompt).not.toContain('old-session');
+    expect(useAppStore.getState().promptEditorOpen).toBe(false);
+    expect(useAppStore.getState().promptDrafts.receiver).toBeUndefined();
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'write_to_terminal')).toBe(false);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it.each(['argv', 'file'] as const)('schedules an explicitly selected check only after confirmed %s delivery and metadata transfer', async mode => {
+    native(mode);
+    const transfer = vi.spyOn(handoffChecks, 'transferHandoffChecks');
+    const schedule = vi.spyOn(handoffChecks, 'scheduleHandoffVerification').mockImplementation(() => {});
+    await prepareAutoHandoff('source', 'codex', () => true, 'node --test');
+    expect(transfer).toHaveBeenCalledWith('source', 'receiver', 'same');
+    expect(schedule).toHaveBeenCalledExactlyOnceWith('receiver', 'node --test');
+    expect(transfer.mock.invocationCallOrder[0]).toBeLessThan(schedule.mock.invocationCallOrder[0]);
+  });
+
+  it('stages a manual fallback only for explicit native staged confirmation', async () => {
+    native('staged');
+    const schedule = vi.spyOn(handoffChecks, 'scheduleHandoffVerification').mockImplementation(() => {});
+    await expect(prepareAutoHandoff('source', 'codex', () => true, 'node --test')).resolves.toEqual({ receiverId: 'receiver', delivery: 'staged' });
+    expect(useAppStore.getState().promptEditorOpen).toBe(true);
+    expect(useAppStore.getState().promptDrafts.receiver).toContain('Fix login');
+    expect(schedule).not.toHaveBeenCalled();
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'write_to_terminal')).toBe(false);
+  });
+
+  it('does not stage, retry or schedule checks when native delivery confirmation is missing', async () => {
+    native(undefined);
+    const schedule = vi.spyOn(handoffChecks, 'scheduleHandoffVerification').mockImplementation(() => {});
+    await expect(prepareAutoHandoff('source', 'codex', () => true, 'node --test')).resolves.toEqual({ receiverId: 'receiver', delivery: 'uncertain' });
+    expect(useAppStore.getState().promptEditorOpen).toBe(false);
+    expect(useAppStore.getState().promptDrafts.receiver).toBeUndefined();
+    expect(schedule).not.toHaveBeenCalled();
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'create_terminal')).toHaveLength(1);
+  });
+
+  it('revalidates after createTerminal asynchronous setup, immediately before native invocation', async () => {
+    let valid = true;
+    const opening = useTerminalStore.getState().createTerminal('Continuation', '/project', [], {},
+      undefined, undefined, undefined, undefined, false, undefined, 'codex', [], null,
+      { initialPrompt: 'Continue task', beforeCreate: () => { if (!valid) throw new Error('Cancelled before dispatch'); } });
+    valid = false;
+    await expect(opening).rejects.toThrow('Cancelled before dispatch');
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'create_terminal')).toBe(false);
+  });
+
+  it('keeps confirmed delivery when cancellation and an unrelated draft happen after native dispatch', async () => {
+    let valid = true;
+    vi.mocked(invoke).mockImplementation(async (command) => {
+      if (command === 'get_terminal_changes') return changes;
+      if (command === 'create_terminal') {
+        valid = false;
+        useAppStore.setState({ promptDrafts: { other: 'Keep my new draft' } });
+        return { ...config, id: 'receiver', agent: 'codex', prompt_delivery: { mode: 'argv' } };
+      }
+      return null;
+    });
+    await expect(prepareAutoHandoff('source', 'codex', () => valid)).resolves.toEqual({ receiverId: 'receiver', delivery: 'delivered' });
+    expect(useAppStore.getState().promptDrafts).toEqual({ other: 'Keep my new draft' });
+    expect(useAppStore.getState().promptEditorOpen).toBe(false);
+  });
+
+  it.each(['claude', 'codex'] as const)('does not fetch a shortened provider preview to fill a missing %s task at dispatch', async agent => {
+    const source = useTerminalStore.getState().terminals.get('source')!;
+    useTerminalStore.setState({ terminals: new Map([['source', { ...source, config: { ...source.config, agent }, sessionContext: null }]]) });
+    native('argv');
+    await expect(prepareAutoHandoff('source', agent === 'claude' ? 'codex' : 'claude', () => true)).rejects.toThrow('complete task');
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'get_terminal_context' || cmd === 'create_terminal')).toBe(false);
+  });
+
+  it('uses a saved task title when no extracted goal exists', async () => {
+    const source = useTerminalStore.getState().terminals.get('source')!;
+    useTerminalStore.setState({ terminals: new Map([['source', { ...source, sessionContext: null, config: { ...source.config,
+      task: { title: 'Repair login cookies', branch: 'login', baseBranch: 'main', worktreePath: '/project/worktree', repoPath: '/project' },
+    } }]]) });
+    expect(buildAutoHandoffBrief('source', changes)).toContain('Repair login cookies');
+  });
+
+  it('does not launch when both provider preview and saved task are absent', async () => {
+    const source = useTerminalStore.getState().terminals.get('source')!;
+    useTerminalStore.setState({ terminals: new Map([['source', { ...source, sessionContext: null }]]) });
+    native('argv');
+    await expect(prepareAutoHandoff('source', 'codex', () => true)).rejects.toThrow('complete task');
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'create_terminal')).toBe(false);
+  });
+
+  it.each(['task', 'progress', 'path'] as const)('rejects a likely secret in source %s before native launch', async field => {
+    const source = useTerminalStore.getState().terminals.get('source')!;
+    const candidate = 'sk-' + 'x'.repeat(32);
+    useTerminalStore.setState({ terminals: new Map([['source', { ...source, sessionContext: { ...source.sessionContext!,
+      ...(field === 'task' ? { goal: candidate } : field === 'progress' ? { latest: candidate } : {}),
+    } }]]) });
+    native('argv');
+    if (field === 'path') vi.mocked(invoke).mockImplementation(async cmd => cmd === 'get_terminal_changes'
+      ? { ...changes, changes: [{ path: candidate, status: 'modified', staged: false }] } : null);
+    await expect(prepareAutoHandoff('source', 'codex', () => true)).rejects.toThrow('may contain a secret');
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'create_terminal')).toBe(false);
+  });
+
+  it('rejects an oversized task instead of sending an incomplete goal', async () => {
+    const source = useTerminalStore.getState().terminals.get('source')!;
+    useTerminalStore.setState({ terminals: new Map([['source', { ...source, sessionContext: { ...source.sessionContext!, goal: 'x'.repeat(6001) } }]]) });
+    native('argv');
+    await expect(prepareAutoHandoff('source', 'codex', () => true)).rejects.toThrow('too long');
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'create_terminal')).toBe(false);
+  });
+
+  it.each(['…', '...  '])('never submits a provider first-message preview clipped with %j', async marker => {
+    const source = useTerminalStore.getState().terminals.get('source')!;
+    const goal = 'An old first user request with acceptance criteria beyond the preview. '.repeat(3).slice(0, 120) + marker;
+    useTerminalStore.setState({ terminals: new Map([['source', { ...source, sessionContext: { ...source.sessionContext!, goal } }]]) });
+    native('argv');
+    await expect(prepareAutoHandoff('source', 'codex', () => true)).rejects.toThrow('clipped');
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'create_terminal')).toBe(false);
+  });
+
+  it('prefers the exact full saved title over an incomplete provider goal for legacy dispatch', async () => {
+    const source = useTerminalStore.getState().terminals.get('source')!;
+    const title = '  Repair callback route and preserve all current cookie flags.\nCheck logout still clears the session.  ';
+    useTerminalStore.setState({ terminals: new Map([['source', { ...source, config: { ...source.config,
+      task: { title, branch: 'login', baseBranch: 'main', worktreePath: '/project/worktree', repoPath: '/project' },
+    }, sessionContext: { ...source.sessionContext!, goal: 'An older task clipped before acceptance criteria…' } }]]) });
+    native('argv');
+    await prepareAutoHandoff('source', 'codex', () => true);
+    expect(invoke).toHaveBeenCalledWith('create_terminal', expect.objectContaining({ request: expect.objectContaining({
+      initial_prompt: expect.stringContaining(JSON.stringify(title)),
+    }) }));
+  });
+
+  it('submits the exact later explicit request instead of a long prior clipped goal or saved title', async () => {
+    const source = useTerminalStore.getState().terminals.get('source')!;
+    const previousGoal = 'Prior login migration requirements: '.repeat(8).slice(0, 120) + '…';
+    const laterTask = '  Fix only logout now.\nPreserve login behavior and verify existing tests.  ';
+    useTerminalStore.setState({ terminals: new Map([['source', { ...source, config: { ...source.config,
+      task: { title: 'Original login migration', branch: 'login', baseBranch: 'main', worktreePath: '/project/worktree', repoPath: '/project' },
+    }, sessionContext: { ...source.sessionContext!, goal: previousGoal } }]]) });
+    native('argv');
+    await prepareAutoHandoff('source', 'codex', () => true, undefined, laterTask);
+    const creates = vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'create_terminal');
+    const prompt = (creates[0][1] as { request: { initial_prompt: string } }).request.initial_prompt;
+    expect(prompt).toContain(JSON.stringify(laterTask));
+    expect(prompt).not.toContain(previousGoal);
+    expect(prompt).not.toContain('Original login migration');
+  });
+
+  it.each(['', 'Incomplete task…', '[Describe the task]', 'x'.repeat(6001), 'sk-' + 'x'.repeat(32)])('rejects an invalid explicit task instead of falling back to the old goal: %j', async task => {
+    native('argv');
+    await expect(prepareAutoHandoff('source', 'codex', () => true, undefined, task)).rejects.toThrow();
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'create_terminal')).toBe(false);
+  });
+
+  it('treats a rejected native launch after the final guard as uncertain because the provider may have started', async () => {
+    const nativeStarts: string[] = [];
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === 'get_terminal_changes') return changes;
+      if (command === 'create_terminal') {
+        nativeStarts.push('provider started');
+        throw new Error('Native confirmation unavailable after spawn');
+      }
+      return null;
+    });
+    const schedule = vi.spyOn(handoffChecks, 'scheduleHandoffVerification').mockImplementation(() => {});
+    await expect(prepareAutoHandoff('source', 'codex', () => true, 'node --test', 'Finish the full approved task.'))
+      .resolves.toEqual({ delivery: 'uncertain' });
+    expect(nativeStarts).toEqual(['provider started']);
+    expect(vi.mocked(invoke).mock.calls.filter(([cmd]) => cmd === 'create_terminal')).toHaveLength(1);
+    expect(useAppStore.getState().promptDrafts.receiver).toBeUndefined();
+    expect(useAppStore.getState().promptEditorOpen).toBe(false);
+    expect(schedule).not.toHaveBeenCalled();
+  });
+
+  it('still rejects a cancellation before native invocation as known unsent', async () => {
+    let valid = true;
+    native('argv');
+    const opening = prepareAutoHandoff('source', 'codex', () => valid, undefined, 'Finish the full approved task.');
+    valid = false;
+    await expect(opening).rejects.toThrow('No brief was sent');
+    expect(vi.mocked(invoke).mock.calls.some(([cmd]) => cmd === 'create_terminal')).toBe(false);
+  });
+
 });

@@ -32,11 +32,11 @@ export function EmptyState({
       } px-6 py-8 gap-2 text-center ${className}`}
     >
       {icon && (
-        <div className="w-10 h-10 mb-1 rounded-xl border border-seam bg-elevation-2 flex items-center justify-center text-text-secondary">
+        <div className="relay-empty-icon mb-1 border flex items-center justify-center text-text-secondary">
           {icon}
         </div>
       )}
-      <div className="text-[13px] font-medium text-text-primary">{title}</div>
+      <div className="relay-empty-title text-[14px] font-medium text-text-primary">{title}</div>
       {description && (
         <div className="text-[12px] text-text-secondary max-w-[260px] leading-relaxed">
           {description}

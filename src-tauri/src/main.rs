@@ -31,6 +31,7 @@ mod sync;
 mod sync_privacy;
 mod tasks;
 mod races;
+mod handoff_checks;
 mod pull_requests;
 mod browser;
 mod insight_parse;
@@ -297,6 +298,8 @@ fn main() {
             races::get_race_file,
             races::run_race_check,
             races::cancel_race_check,
+            handoff_checks::run_handoff_check,
+            handoff_checks::cancel_handoff_check,
             tasks::get_task_setup_command,
             tasks::set_task_setup_command,
             tasks::run_task_setup,

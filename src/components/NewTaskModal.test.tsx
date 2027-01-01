@@ -16,8 +16,9 @@ vi.mock('../lib/errorReporter', () => ({ reportInvokeFailure: vi.fn() }));
 import { NewTaskModal } from './NewTaskModal';
 import { useAppStore } from '../store/appStore';
 import { useAgentRegistryStore } from '../store/agentRegistryStore';
-import { useTerminalStore } from '../store/terminalStore';
+import { useTerminalStore, type TerminalConfig } from '../store/terminalStore';
 import { setCustomAgentSpecs } from '../lib/agents';
+import { handoffReceiverFor } from '../lib/handoffReceiver';
 
 const profile = { id: 'p1', name: 'Default', working_directory: 'C:/default', agent: 'cursor', is_default: true, claude_args: [], env_vars: {} };
 
@@ -35,6 +36,45 @@ beforeEach(() => {
 afterEach(() => { cleanup(); setCustomAgentSpecs([]); });
 
 describe('NewTaskModal home draft review', () => {
+  it('keeps the planned receiver through task review without opening or sending to it', async () => {
+    useAppStore.getState().openNewTaskModal('C:/chosen', { title: 'Review routing', agent: 'codex', nextAgent: 'antigravity' });
+    launchTask.mockImplementation(async () => {
+      useTerminalStore.setState({ terminals: new Map([['created', { config: { id: 'created', agent: 'codex' } as TerminalConfig, xterm: null, isWorktree: false }]]) });
+      return 'created';
+    });
+    render(<NewTaskModal />);
+    expect(screen.getByRole('combobox', { name: 'From agent: Codex' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'To agent: Antigravity' })).toBeTruthy();
+    expect(launchTask).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Start task' }));
+    await waitFor(() => expect(handoffReceiverFor('created', 'codex')).toBe('antigravity'));
+    expect(launchTask).toHaveBeenCalledOnce();
+    expect(launchTask).toHaveBeenCalledWith(expect.objectContaining({ agent: 'codex', titleAsPrompt: true }));
+  });
+
+  it('keeps start and receiver distinct when choosing a profile with the receiver agent', async () => {
+    useAppStore.getState().openNewTaskModal('C:/chosen', { title: 'Review routing', agent: 'codex', nextAgent: 'cursor' });
+    render(<NewTaskModal />);
+    await waitFor(() => expect((screen.getByRole('radio', { name: 'Profile' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('radio', { name: 'Profile' }));
+    expect(screen.getByRole('combobox', { name: 'From agent: Cursor' })).toBeTruthy();
+    expect(screen.getByRole('combobox', { name: 'To agent: Claude Code' })).toBeTruthy();
+    expect(screen.queryByRole('combobox', { name: 'Repository' })).toBeNull();
+  });
+
+  it('blocks a removed receiver until a real replacement is selected', async () => {
+    setCustomAgentSpecs([{ kind: 'custom:local', displayName: 'Local Agent', binary: 'local', installUrl: '', installHint: '', defaultArgsHint: '' }]);
+    useAppStore.getState().openNewTaskModal('C:/chosen', { title: 'Review routing', agent: 'codex', nextAgent: 'custom:local' });
+    render(<NewTaskModal />);
+    act(() => { setCustomAgentSpecs([]); useAgentRegistryStore.setState({ customAgents: [] }); });
+    expect(screen.getByRole('alert').textContent).toContain('An agent was removed');
+    expect((screen.getByRole('button', { name: 'Start task' }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole('combobox', { name: /To agent/ }));
+    fireEvent.click(screen.getByRole('option', { name: 'Cursor' }));
+    expect((screen.getByRole('button', { name: 'Start task' }) as HTMLButtonElement).disabled).toBe(false);
+    await act(async () => {});
+  });
+
   it('preserves explicit home input when saved profiles finish loading', async () => {
     useAppStore.getState().openNewTaskModal('C:/chosen', { title: 'Review my task', agent: 'codex' });
     render(<NewTaskModal />);
@@ -42,7 +82,7 @@ describe('NewTaskModal home draft review', () => {
     await waitFor(() => expect((screen.getByRole('radio', { name: 'Profile' }) as HTMLButtonElement).disabled).toBe(false));
     expect((screen.getByRole('textbox', { name: 'Task title' }) as HTMLInputElement).value).toBe('Review my task');
     expect((screen.getByRole('combobox', { name: 'Repository' }) as HTMLInputElement).value).toBe('C:/chosen');
-    expect(screen.getByRole('button', { name: 'Codex' }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('combobox', { name: 'From agent: Codex' })).toBeTruthy();
     expect(launchTask).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Start task' }));
     await waitFor(() => expect(launchTask).toHaveBeenCalledWith(expect.objectContaining({
@@ -66,7 +106,7 @@ describe('NewTaskModal home draft review', () => {
     }]);
     useAppStore.getState().openNewTaskModal('C:/chosen', { title: 'Compare results', agent: 'custom:local' });
     render(<NewTaskModal />);
-    expect(screen.getByRole('button', { name: /Local Agent/ }).getAttribute('aria-pressed')).toBe('true');
+    expect(screen.getByRole('combobox', { name: 'From agent: Local Agent' })).toBeTruthy();
     fireEvent.click(screen.getByRole('switch', { name: 'Race' }));
     expect(useAppStore.getState()).toMatchObject({
       newTaskModalOpen: false, newTaskDraft: null, newRaceModalOpen: true,

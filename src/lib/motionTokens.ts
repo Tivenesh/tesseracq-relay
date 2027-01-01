@@ -1,9 +1,8 @@
-// Shared motion system - Apple fluid-interface springs (Framer Motion).
+// Shared Relay motion: short, reversible movement with no ambient loops.
 // Everything that MOVES uses a spring (inherently interruptible + velocity-
 // aware); only pure fades use tweens. CSS micro-transitions (hover tints)
 // keep the --dur/--ease vars in index.css. Reduce-motion is handled globally
-// by the :root[data-reduce-motion] cascade, so these variants don't need
-// per-call guards.
+// by RelayMotion (Framer transforms) and the CSS preference cascade.
 //
 // Spring vocabulary (Apple: damping ratio + response):
 // - damping 1.0 (bounce 0)  = critically damped - graceful settle, no overshoot.
@@ -24,21 +23,35 @@ export const DUR = { fast: 0.12, base: 0.18, slow: 0.26 } as const;
 /* --- Spring presets ----------------------------------------------------- */
 
 /** Critically damped default - most UI (move / reposition / settle). */
-export const SPRING_DEFAULT: Transition = { type: 'spring', bounce: 0, duration: 0.35 };
+export const SPRING_DEFAULT: Transition = { type: 'spring', bounce: 0, duration: 0.28 };
 
 /** Snappy variant - small elements: popovers, menus, chips. */
 export const SPRING_SNAPPY: Transition = { type: 'spring', bounce: 0, duration: 0.25 };
 
 /** Gentle variant - large surfaces repositioning. */
-export const SPRING_GENTLE: Transition = { type: 'spring', bounce: 0, duration: 0.45 };
+export const SPRING_GENTLE: Transition = { type: 'spring', bounce: 0, duration: 0.34 };
 
 /** Momentum spring - a gesture preceded this (flick/throw/drag release). */
 export const SPRING_MOMENTUM: Transition = { type: 'spring', bounce: 0.2, duration: 0.4 };
 
-/** Drawer/sheet spring (Apple: damping 0.8, response 0.3). */
-export const SPRING_DRAWER: Transition = { type: 'spring', bounce: 0.15, duration: 0.35 };
+/** Bounded sheets settle quietly without overshoot. */
+export const SPRING_DRAWER: Transition = { type: 'spring', bounce: 0, duration: 0.3 };
 
 /* --- Shared variants (consumed across ~19 components) ------------------- */
+
+/** Explicit neutral transforms avoid Framer's reduced-motion exit jump. The
+ * reactive preference consumers use these for both entry and exit; transform
+ * properties settle instantly even when reduction is enabled while open. */
+const stationaryTransition = {
+  duration: DUR.fast, ease: EASE_OUT,
+  x: { duration: 0 }, y: { duration: 0 }, scale: { duration: 0 },
+};
+export const stationaryMotion = {
+  initial: { opacity: 0, x: 0, y: 0, scale: 1 },
+  animate: { opacity: 1, x: 0, y: 0, scale: 1, transition: stationaryTransition },
+  exit: { opacity: 0, x: 0, y: 0, scale: 1, transition: stationaryTransition },
+};
+
 
 /** Backdrop / scrim: pure fade (scrims don't move - they materialize). */
 export const overlayMotion = {
@@ -48,11 +61,9 @@ export const overlayMotion = {
   transition: { duration: DUR.base, ease: EASE_OUT },
 };
 
-/** Centered dialog: materialize - scale+rise on a lightly bouncy spring so
- *  the window visibly "lands" (user asked for livelier motion), quick fade
- *  out along the same path (spatial consistency: exit mirrors entry). */
+/** Centered dialog: a small rise, subtle scale, and a quick mirrored exit. */
 export const dialogMotion = {
-  initial: { opacity: 0, scale: 0.92, y: 14 },
+  initial: { opacity: 0, scale: 0.985, y: 8 },
   animate: {
     opacity: 1,
     scale: 1,
@@ -61,8 +72,8 @@ export const dialogMotion = {
   },
   exit: {
     opacity: 0,
-    scale: 0.96,
-    y: 8,
+    scale: 0.99,
+    y: 4,
     transition: { duration: DUR.fast, ease: EASE_OUT },
   },
 };
@@ -72,32 +83,32 @@ export const dialogMotion = {
  *  deliberately short - a long runway reads as the app demanding attention,
  *  which is exactly what a passive notification must not do. */
 export const bannerMotion = {
-  initial: { opacity: 0, x: 24, scale: 0.98 },
+  initial: { opacity: 0, x: 16, scale: 1 },
   animate: {
     opacity: 1,
     x: 0,
     scale: 1,
-    transition: { ...SPRING_MOMENTUM, opacity: { duration: DUR.fast, ease: EASE_OUT } },
+    transition: { ...SPRING_SNAPPY, opacity: { duration: DUR.fast, ease: EASE_OUT } },
   },
   exit: {
     opacity: 0,
-    x: 24,
-    scale: 0.98,
+    x: 16,
+    scale: 1,
     transition: { duration: DUR.fast, ease: EASE_OUT },
   },
 };
 
-/** Popover / menu: quick pop from its origin with a touch of overshoot.
+/** Popover / menu: small, quiet scale from its origin without overshoot.
  *  Pair with a transform-origin anchored to the trigger so it grows out of
  *  what opened it. */
 export const popMotion = {
-  initial: { opacity: 0, scale: 0.9 },
+  initial: { opacity: 0, scale: 0.98 },
   animate: {
     opacity: 1,
     scale: 1,
-    transition: { type: 'spring', bounce: 0.18, duration: 0.28, opacity: { duration: DUR.fast, ease: EASE_OUT } },
+    transition: { ...SPRING_SNAPPY, opacity: { duration: DUR.fast, ease: EASE_OUT } },
   },
-  exit: { opacity: 0, scale: 0.96, transition: { duration: DUR.fast, ease: EASE_OUT } },
+  exit: { opacity: 0, scale: 0.99, transition: { duration: DUR.fast, ease: EASE_OUT } },
 };
 
 /** Edge drawer slide-in on a sheet spring. `offset` is the off-screen X

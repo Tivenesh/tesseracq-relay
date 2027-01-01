@@ -375,6 +375,28 @@ fn create_tab(app: &AppHandle, id: &str, url: Url, bounds: Bounds) -> Result<(),
     Ok(())
 }
 
+/// WebView2 also marks HTTP error responses as unsuccessful. Keep their
+/// server-provided pages visible, but never let a status code hide a real
+/// network/certificate failure. Missing status stays a failure.
+#[cfg(target_os = "windows")]
+fn navigation_failed(
+    is_success: bool,
+    status: webview2_com::Microsoft::Web::WebView2::Win32::COREWEBVIEW2_WEB_ERROR_STATUS,
+    http_status: Option<i32>,
+) -> bool {
+    use webview2_com::Microsoft::Web::WebView2::Win32::*;
+    if is_success || status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+        return false;
+    }
+    let server_response = matches!(http_status, Some(400..=599))
+        && matches!(
+            status,
+            COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN
+                | COREWEBVIEW2_WEB_ERROR_STATUS_ERROR_HTTP_INVALID_SERVER_RESPONSE
+        );
+    !server_response
+}
+
 /// WebView2 reports failed navigations (DNS, refused connection, TLS) only
 /// through NavigationCompleted; Tauri's page-load event still says
 /// "finished". Forward the failure so the UI can show its own error card.
@@ -382,6 +404,7 @@ fn create_tab(app: &AppHandle, id: &str, url: Url, bounds: Bounds) -> Result<(),
 fn watch_load_errors(app: &AppHandle, webview: &tauri::Webview, id: &str) {
     use webview2_com::Microsoft::Web::WebView2::Win32::*;
     use webview2_com::NavigationCompletedEventHandler;
+    use windows_core::Interface;
 
     let app = app.clone();
     let id = id.to_string();
@@ -393,13 +416,16 @@ fn watch_load_errors(app: &AppHandle, webview: &tauri::Webview, id: &str) {
             let Some(args) = args else { return Ok(()) };
             let mut ok = windows_core::BOOL::default();
             args.IsSuccess(&mut ok)?;
-            if ok.as_bool() {
-                return Ok(());
-            }
             let mut status = COREWEBVIEW2_WEB_ERROR_STATUS::default();
             args.WebErrorStatus(&mut status)?;
-            // Cancelled = the user (or the page) started another navigation.
-            if status == COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED {
+            let http_status = args
+                .cast::<ICoreWebView2NavigationCompletedEventArgs2>()
+                .ok()
+                .and_then(|args| {
+                    let mut code = 0;
+                    args.HttpStatusCode(&mut code).ok().map(|_| code)
+                });
+            if !navigation_failed(ok.as_bool(), status, http_status) {
                 return Ok(());
             }
             let mut url = String::new();
@@ -517,12 +543,68 @@ pub async fn browser_set_bounds(app: AppHandle, id: String, bounds: Bounds) -> R
 pub async fn browser_set_visible(app: AppHandle, id: String, visible: bool) -> Result<(), String> {
     wrap_cmd("browser_set_visible", async move {
         let webview = get_tab(&app, &id)?;
-        let res = if visible {
-            webview.show()
-        } else {
-            webview.hide()
-        };
-        res.map_err(|e| e.to_string())
+        #[cfg(target_os = "windows")]
+        {
+            let (tx, rx) = tokio::sync::oneshot::channel();
+            let ui_webview = webview.clone();
+            // Keep each hint/visibility pair together on the UI thread, even
+            // when tab switches enqueue several asynchronous commands.
+            webview
+                .run_on_main_thread(move || {
+                    let hint = || {
+                        let _ = ui_webview.with_webview(move |platform| unsafe {
+                            use webview2_com::Microsoft::Web::WebView2::Win32::*;
+                            use windows_core::Interface;
+
+                            let controller = platform.controller();
+                            if !visible {
+                                let mut shown = windows_core::BOOL::default();
+                                if controller.IsVisible(&mut shown).is_err() || shown.as_bool() {
+                                    return;
+                                }
+                            }
+                            let Ok(core) = controller.CoreWebView2() else {
+                                return;
+                            };
+                            // Older runtimes may not expose this optional hint.
+                            if let Ok(core) = core.cast::<ICoreWebView2_19>() {
+                                let level = if visible {
+                                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+                                } else {
+                                    COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+                                };
+                                let _ = core.SetMemoryUsageTargetLevel(level);
+                            }
+                        });
+                    };
+                    // Restore full performance before showing; hidden pages
+                    // keep their scripts and network running at the Low hint.
+                    if visible {
+                        hint();
+                    }
+                    let result = if visible {
+                        ui_webview.show()
+                    } else {
+                        ui_webview.hide()
+                    };
+                    if !visible && result.is_ok() {
+                        hint();
+                    }
+                    let _ = tx.send(result.map_err(|e| e.to_string()));
+                })
+                .map_err(|e| e.to_string())?;
+            rx.await
+                .map_err(|_| "Browser visibility update was cancelled.".to_string())?
+        }
+        #[cfg(not(target_os = "windows"))]
+        {
+            let res = if visible {
+                webview.show()
+            } else {
+                webview.hide()
+            };
+            res.map_err(|e| e.to_string())
+        }
     })
     .await
 }
@@ -580,6 +662,73 @@ mod tests {
 
     fn u(s: &str) -> Url {
         Url::parse(s).unwrap()
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn http_error_responses_keep_the_server_page_visible() {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        assert!(!navigation_failed(
+            true,
+            COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN,
+            Some(200)
+        ));
+        for code in [400, 404, 429, 500, 503, 599] {
+            for status in [
+                COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN,
+                COREWEBVIEW2_WEB_ERROR_STATUS_ERROR_HTTP_INVALID_SERVER_RESPONSE,
+            ] {
+                assert!(!navigation_failed(false, status, Some(code)), "{code}");
+            }
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn real_navigation_errors_stay_failures_even_with_an_http_status() {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        for status in [
+            COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_COMMON_NAME_IS_INCORRECT,
+            COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_EXPIRED,
+            COREWEBVIEW2_WEB_ERROR_STATUS_CLIENT_CERTIFICATE_CONTAINS_ERRORS,
+            COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_REVOKED,
+            COREWEBVIEW2_WEB_ERROR_STATUS_CERTIFICATE_IS_INVALID,
+            COREWEBVIEW2_WEB_ERROR_STATUS_HOST_NAME_NOT_RESOLVED,
+            COREWEBVIEW2_WEB_ERROR_STATUS_CANNOT_CONNECT,
+            COREWEBVIEW2_WEB_ERROR_STATUS_TIMEOUT,
+            COREWEBVIEW2_WEB_ERROR_STATUS_DISCONNECTED,
+            COREWEBVIEW2_WEB_ERROR_STATUS_SERVER_UNREACHABLE,
+            COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_ABORTED,
+            COREWEBVIEW2_WEB_ERROR_STATUS_CONNECTION_RESET,
+            COREWEBVIEW2_WEB_ERROR_STATUS_REDIRECT_FAILED,
+            COREWEBVIEW2_WEB_ERROR_STATUS_UNEXPECTED_ERROR,
+            COREWEBVIEW2_WEB_ERROR_STATUS(999),
+        ] {
+            for code in [None, Some(0), Some(200), Some(429), Some(503)] {
+                assert!(navigation_failed(false, status, code), "{status:?} {code:?}");
+            }
+        }
+    }
+
+    #[cfg(target_os = "windows")]
+    #[test]
+    fn missing_or_unexpected_http_status_does_not_hide_a_failure() {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        for status in [
+            COREWEBVIEW2_WEB_ERROR_STATUS_UNKNOWN,
+            COREWEBVIEW2_WEB_ERROR_STATUS_ERROR_HTTP_INVALID_SERVER_RESPONSE,
+        ] {
+            for code in [None, Some(-1), Some(0), Some(200), Some(302), Some(600)] {
+                assert!(navigation_failed(false, status, code), "{status:?} {code:?}");
+            }
+        }
+        for code in [None, Some(0), Some(200), Some(429), Some(503)] {
+            assert!(!navigation_failed(
+                false,
+                COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED,
+                code
+            ));
+        }
     }
 
     #[test]

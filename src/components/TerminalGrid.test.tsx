@@ -137,6 +137,16 @@ describe('grid focus drives the active terminal', () => {
  * forwardRef); the empty grid cell had the same bug.
  */
 describe('empty grid cells animate without React warnings', () => {
+  it('keeps usable explicit and implicit rows in a scrollable grid for short workspaces', () => {
+    useAppStore.setState({ gridLayout: '4x2' });
+    const { container } = render(<TerminalGrid />);
+    const cells = container.querySelector<HTMLElement>('.relay-grid-cells')!;
+    expect(cells.style.gridTemplateRows).toBe('repeat(4, minmax(96px, 1fr))');
+    expect(cells.style.gridAutoRows).toBe('minmax(96px, 1fr)');
+    expect(cells.classList.contains('overflow-y-auto')).toBe(true);
+    expect(cells.classList.contains('overflow-hidden')).toBe(false);
+  });
+
   it('renders empty panes with no ref warning', () => {
     const errors: unknown[][] = [];
     const spy = vi.spyOn(console, 'error').mockImplementation((...args) => {
@@ -155,5 +165,33 @@ describe('empty grid cells animate without React warnings', () => {
       args.some((a) => typeof a === 'string' && a.includes('Function components cannot be given refs'))
     );
     expect(refWarnings).toEqual([]);
+  });
+
+  it('exposes a working action on every empty tile without an overlaid empty card', () => {
+    seedGrid([], null, null);
+    useAppStore.setState({ gridLayout: '2x2', newTerminalModalOpen: false });
+    render(<TerminalGrid />);
+    const tiles = screen.getAllByRole('button', { name: 'Add a terminal to the grid' });
+    expect(tiles).toHaveLength(4);
+    expect(screen.queryByText('No terminals in grid')).toBeNull();
+    fireEvent.click(tiles[0]);
+    expect(tiles[0].getAttribute('aria-expanded')).toBe('true');
+    fireEvent.click(screen.getAllByRole('button', { name: /New terminal/i }).at(-1)!);
+    expect(useAppStore.getState().newTerminalModalOpen).toBe(true);
+  });
+
+  it('keeps compact tile choices outside clipping ancestors and restores focus on Escape', () => {
+    useAppStore.setState({ gridTerminalIds: [], gridLayout: '2x2' });
+    render(<TerminalGrid />);
+    const tile = screen.getAllByRole('button', { name: 'Add a terminal to the grid' })[3];
+    fireEvent.click(tile);
+    const picker = screen.getByText('Add to this grid').parentElement!;
+    expect(picker.closest('.relay-grid')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByRole('button', { name: 'alpha' }));
+    fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey: true });
+    expect(document.activeElement?.textContent).toContain('New terminal');
+    fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByText('Add to this grid')).toBeNull();
+    expect(document.activeElement).toBe(tile);
   });
 });

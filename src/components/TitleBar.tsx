@@ -1,4 +1,6 @@
+import './RelayWorkspace.css';
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
+import { AnimatePresence, MotionConfig, motion } from 'framer-motion';
 import appIcon from '../assets/app-icon.png';
 import {
   GitBranch,
@@ -10,6 +12,8 @@ import {
   PanelRight,
   Globe,
   LayoutGrid,
+  PanelLeft,
+  Settings,
 } from 'lucide-react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { invoke } from '@tauri-apps/api/core';
@@ -25,6 +29,15 @@ import { ListRow } from './ui/ListRow';
 import { pickBreadcrumb } from '../lib/breadcrumb';
 import { SessionIdentity, SessionActions, useSessionHeaderVisible } from './titlebar/SessionHeader';
 import { useElementWidth } from '../hooks/useElementWidth';
+import { RelayMotionSurface, useRelayReducedMotion } from './ui/RelayMotion';
+import { stationaryMotion } from '../lib/motionTokens';
+
+const viewMenuMotion = {
+  initial: { opacity: 0, y: -5 },
+  animate: { opacity: 1, y: 0 },
+  exit: { opacity: 0, y: -4 },
+  transition: { duration: 0.14, ease: [0.2, 0.7, 0.2, 1] as const },
+};
 
 /** Below these toolbar widths the panel words fall back to icons. The row
  *  carries far more while a session's identity is in it. */
@@ -42,7 +55,13 @@ const DOT_ONLY_BELOW = 820;
  * no boxes, and an open panel is underlined on the band's hairline. The row itself is the window drag region; only its
  * controls are no-drag.
  */
-export function TitleBar() {
+export function TitleBar({ homeMode = false, homeNavigationOpen = false, onToggleHomeNavigation }: {
+  homeMode?: boolean;
+  homeNavigationOpen?: boolean;
+  onToggleHomeNavigation?: () => void;
+} = {}) {
+  const reducedMotion = useRelayReducedMotion();
+  const menuMotion = reducedMotion ? stationaryMotion : viewMenuMotion;
   const { triggerChangesRefresh } = useAppStore();
   const sidebarOpen = useAppStore((s) => s.sidebarOpen);
   const { terminals, activeTerminalId, gitInfoCache } = useTerminalStore();
@@ -79,6 +98,11 @@ export function TitleBar() {
   const [branchFilter, setBranchFilter] = useState('');
   const branchMenuRef = useRef<HTMLDivElement>(null);
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
+  const [viewMenuExiting, setViewMenuExiting] = useState(false);
+  const closeViewMenu = useCallback(() => {
+    setViewMenuExiting(true);
+    setViewMenuOpen(false);
+  }, []);
   const viewMenuRef = useRef<HTMLDetailsElement>(null);
   // Session identity + actions live in this row (no second header strip).
   const showSession = useSessionHeaderVisible();
@@ -100,17 +124,36 @@ export function TitleBar() {
   useEffect(() => {
     if (hasActiveSession) {
       setViewMenuOpen(false);
+      setViewMenuExiting(false);
       return;
     }
     if (!viewMenuOpen) return;
     const closeOutside = (event: PointerEvent) => {
       if (event.target instanceof Node && !viewMenuRef.current?.contains(event.target)) {
-        setViewMenuOpen(false);
+        closeViewMenu();
+      }
+    };
+    // A newly opened blank browser focuses its address field outside this
+    // disclosure. Consume Escape before that field or app shortcuts act on it.
+    const closeOnEscape = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing) return;
+      if (event.target instanceof Element && event.target.closest('[role="dialog"], [aria-modal="true"]')) return;
+      event.preventDefault();
+      event.stopPropagation();
+      closeViewMenu();
+      // Only restore an in-menu focus target. Blurring an external address
+      // field would discard the browser's unsent URL draft.
+      if (event.target instanceof Node && viewMenuRef.current?.contains(event.target)) {
+        viewMenuRef.current.querySelector('summary')?.focus();
       }
     };
     document.addEventListener('pointerdown', closeOutside);
-    return () => document.removeEventListener('pointerdown', closeOutside);
-  }, [viewMenuOpen, hasActiveSession]);
+    document.addEventListener('keydown', closeOnEscape, true);
+    return () => {
+      document.removeEventListener('pointerdown', closeOutside);
+      document.removeEventListener('keydown', closeOnEscape, true);
+    };
+  }, [viewMenuOpen, hasActiveSession, closeViewMenu]);
 
   const openBranchMenu = useCallback(async () => {
     if (!active?.config.working_directory) return;
@@ -201,14 +244,21 @@ export function TitleBar() {
           appWindow.startDragging();
         }
       }}
-      className="absolute inset-x-0 top-0 z-20 h-[var(--h-toolbar)] flex items-center justify-between gap-2 pl-4 drag-region select-none"
+      className={`relay-workspace-titlebar absolute inset-x-0 top-0 z-20 h-[var(--h-toolbar)] flex items-center justify-between gap-2 pl-4 drag-region select-none${homeMode ? ' relay-home-titlebar' : ''}`}
       data-toolbar
+      data-home-chrome={homeMode || undefined}
     >
+      {homeMode && <div className="relay-home-window-drag" aria-hidden="true" />}
       {/* Leading: window controls + brand only while the sidebar (their
           normal home) is hidden, then the project, session and branch. */}
       <div className="flex items-center self-stretch gap-2 min-w-0">
-        {!sidebarOpen && isMac && <span className="pl-2"><TrafficLights /></span>}
-        {!sidebarOpen && (
+        {homeMode && <button type="button" className="relay-home-navigation no-drag"
+          aria-label={homeNavigationOpen ? 'Close navigation' : 'Open navigation'} aria-pressed={homeNavigationOpen}
+          aria-keyshortcuts="Control+B" onClick={onToggleHomeNavigation}>
+          <PanelLeft size={17} strokeWidth={1.5} /><span>Workspace</span>
+        </button>}
+        {(!sidebarOpen || homeMode) && isMac && <span className="pl-2"><TrafficLights /></span>}
+        {!sidebarOpen && !homeMode && (
           <span className="flex items-center gap-2 flex-shrink-0">
             <img src={appIcon} alt="" className="w-[26px] h-[26px]" draggable={false} />
             <span className="text-[13px] font-semibold text-text-primary tracking-tight">Tesseracq Relay</span>
@@ -242,7 +292,7 @@ export function TitleBar() {
           )}
         </div>
         </Tooltip>}
-        {!active && sidebarOpen && <span className="text-[12px] text-text-tertiary">Workspace</span>}
+        {!active && sidebarOpen && !homeMode && <span className="text-[12px] text-text-tertiary">Workspace</span>}
 
         {showSession && <SessionIdentity />}
 
@@ -374,36 +424,43 @@ export function TitleBar() {
         <Tooltip label="Search commands" shortcut="Ctrl+P">
           <button onClick={() => useAppStore.getState().openCommandPalette()} aria-label="Search commands" aria-keyshortcuts="Control+P" className="toolbar-command">
             <SearchIcon size={14} strokeWidth={1.75} />
-            {!active && <><span>Commands</span><kbd>Ctrl P</kbd></>}
+            {!active && !homeMode && <><span>Commands</span><kbd>Ctrl P</kbd></>}
           </button>
         </Tooltip>
 
         <details
           ref={viewMenuRef}
           className={`toolbar-views ${active ? 'toolbar-views-inline' : ''}`}
-          open={hasActiveSession || viewMenuOpen}
-          onKeyDown={(event) => {
-            if (event.key === 'Escape' && !active) {
-              event.preventDefault();
-              setViewMenuOpen(false);
-              event.currentTarget.querySelector('summary')?.focus();
-            }
-          }}
+          open={hasActiveSession || viewMenuOpen || viewMenuExiting}
         >
           <summary
             aria-label="View options"
+            aria-expanded={hasActiveSession || viewMenuOpen}
+            aria-controls="relay-workspace-views"
             className="toolbar-view-summary"
             onClick={(event) => {
               event.preventDefault();
-              if (!active) setViewMenuOpen((open) => !open);
+              if (!active) {
+                if (viewMenuOpen) closeViewMenu();
+                else setViewMenuOpen(true);
+              }
             }}
           >
             <PanelRight size={14} strokeWidth={1.75} /><span>View</span><ChevronDown size={11} />
           </summary>
-          {(hasActiveSession || viewMenuOpen) && <div
+          <RelayMotionSurface>
+          <AnimatePresence initial={false} onExitComplete={() => setViewMenuExiting(false)}>
+          {(hasActiveSession || viewMenuOpen) && <motion.div
+            key="workspace-views"
+            {...menuMotion}
+            initial={hasActiveSession ? false : menuMotion.initial}
+            exit={{ ...menuMotion.exit, pointerEvents: 'none' }}
+            id="relay-workspace-views"
             className="toolbar-view-content"
             data-browser-overlay={!active ? '' : undefined}
           >
+        <MotionConfig reducedMotion={reducedMotion ? 'always' : 'never'}>
+        <div className="relay-view-menu-heading">Workspace views</div>
 
         {/* Independent on/off panels: an open one is underlined on the band's
             hairline (`.toolbar-toggle` in index.css). Words while there is
@@ -450,10 +507,16 @@ export function TitleBar() {
         </div>
 
         <div className="toolbar-group h-8 px-0.5">
-          <ThemeToggle />
+          <span className="relay-view-theme-label">Theme</span><ThemeToggle />
         </div>
-          </div>}
+        </MotionConfig>
+          </motion.div>}
+          </AnimatePresence>
+          </RelayMotionSurface>
         </details>
+
+        {homeMode && <Tooltip label="Settings"><button type="button" className="relay-home-settings"
+          aria-label="Settings" onClick={() => useAppStore.getState().openSettings()}><Settings size={16} strokeWidth={1.5} /></button></Tooltip>}
 
         {!isMac && (
           <>

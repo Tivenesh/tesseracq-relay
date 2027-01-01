@@ -5,7 +5,14 @@
 .relay-new-task label, .relay-new-task legend { line-height: 1.55; }
 .relay-new-task-footer { border-top: 1px solid var(--seam); padding-top: 18px; margin-top: 2px; }
 .relay-new-task button:focus-visible { outline: 2px solid var(--accent-label, var(--accent-primary)); outline-offset: 3px; }
+.relay-new-task-route { padding: 4px 0; }
+.relay-new-task-route .relay-agent-route { max-width: none; }
+.relay-new-task-route-note { display: flex; gap: 16px; align-items: start; margin-top: 11px; font-size: 11px; line-height: 1.6; color: rgb(var(--text-secondary)); }
+.relay-new-task-route-note p { flex: 1; }
+.relay-new-task-route-note button { flex-shrink: 0; padding: 1px 0; border-bottom: 1px solid var(--seam-strong); color: rgb(var(--text-primary)); }
 @media (max-height: 760px) {
-  .relay-new-task { gap: 12px; padding: 18px 22px; }
-  .relay-new-task-footer { padding-top: 13px; }
+  .relay-new-task-panel .relay-new-task { gap: 10px; padding: 14px 22px; }
+  .relay-new-task-panel .relay-new-task-footer { padding-top: 10px; }
+  .relay-new-task-panel .relay-new-task-route { padding: 2px 0; }
+  .relay-new-task-panel .relay-new-task-route-note { margin-top: 8px; }
 }

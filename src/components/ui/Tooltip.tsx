@@ -102,7 +102,7 @@ export function Tooltip({ label, shortcut, side = 'bottom', disabled, children, 
           <div
             ref={tipRef}
             role="tooltip"
-            className={`fixed z-[90] pointer-events-none rounded-md material-popover ct-pop-in px-2 py-1 text-[11.5px] text-text-primary ${multiline ? 'whitespace-pre-line max-w-[320px] break-words leading-relaxed' : 'whitespace-nowrap'}`}
+            className={`relay-tooltip fixed z-[90] pointer-events-none material-popover ct-pop-in text-[11.5px] text-text-primary ${multiline ? 'whitespace-pre-line max-w-[320px] break-words leading-relaxed' : 'whitespace-nowrap'}`}
             style={{
               // Grow out of the anchor: origin faces back toward the trigger.
               transformOrigin:

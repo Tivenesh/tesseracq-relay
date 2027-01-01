@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef } from 'react';
 import type { MouseEvent, ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { motion, type DragControls } from 'framer-motion';
+import { motion, MotionConfig, useIsPresent, type DragControls } from 'framer-motion';
 import { X } from 'lucide-react';
-import { overlayMotion, dialogMotion } from '../../lib/motionTokens';
+import { overlayMotion, dialogMotion, stationaryMotion } from '../../lib/motionTokens';
+import { RelayMotionSurface, useRelayReducedMotion } from './RelayMotion';
 
 interface ModalProps {
   onClose: () => void;
@@ -34,8 +35,14 @@ interface ModalProps {
  * may act on Escape or trap Tab: otherwise one Escape closes both and drops
  * the lower dialog's unsaved edits, and the two focus traps fight.
  */
-const modalStack: object[] = [];
-const isTopModal = (token: object) => modalStack[modalStack.length - 1] === token;
+interface ModalEntry {
+  panel: HTMLDivElement | null;
+  returnFocus: HTMLElement | null;
+  present: boolean;
+}
+const modalStack: ModalEntry[] = [];
+const topModal = (presentOnly = false) => [...modalStack].reverse().find(item => !presentOnly || item.present);
+const isTopModal = (entry: ModalEntry) => topModal(true) === entry;
 
 /**
  * Shared modal shell: animated scrim + panel, optional header, Escape + scrim
@@ -59,32 +66,51 @@ export function Modal({
   const panelRef = useRef<HTMLDivElement>(null);
   const scrimRef = useRef<HTMLDivElement>(null);
   const titleId = useId();
-  const stackToken = useRef({}).current;
+  const isPresent = useIsPresent();
+  const reducedMotion = useRelayReducedMotion();
+  const entry = useRef<ModalEntry>({ panel: null, returnFocus: null, present: isPresent }).current;
+  entry.present = isPresent;
 
-  // Registered before the key listeners below so a modal is on the stack by
-  // the time any key reaches it.
+  // Keep the original trigger across animated replacement (History -> New
+  // session), while a genuinely nested dialog returns to its parent control.
   useEffect(() => {
-    modalStack.push(stackToken);
+    entry.panel = panelRef.current;
+    const focused = document.activeElement as HTMLElement | null;
+    const owner = [...modalStack].reverse().find(item => item.panel?.contains(focused));
+    entry.returnFocus = owner && !owner.present ? owner.returnFocus : focused;
+    modalStack.push(entry);
     return () => {
-      const i = modalStack.indexOf(stackToken);
-      if (i !== -1) modalStack.splice(i, 1);
+      const wasTop = topModal() === entry;
+      // An exiting parent may outlive its replacement, or unmount before a
+      // nested child. Do not leave those children with a disconnected target.
+      for (const item of modalStack) {
+        if (item !== entry && item.returnFocus && entry.panel?.contains(item.returnFocus)) {
+          item.returnFocus = entry.returnFocus;
+        }
+      }
+      const index = modalStack.indexOf(entry);
+      if (index !== -1) modalStack.splice(index, 1);
+      if (!wasTop) return;
+      const parent = topModal(true);
+      const target = entry.returnFocus;
+      if (target?.isConnected && (!parent || parent.panel?.contains(target))) target.focus();
+      else parent?.panel?.focus();
     };
-  }, [stackToken]);
+  }, [entry]);
 
   useEffect(() => {
     if (!closeOnEscape) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && isTopModal(stackToken)) onClose();
+      if (e.key === 'Escape' && isTopModal(entry)) onClose();
     };
     document.addEventListener('keydown', onKey);
     return () => document.removeEventListener('keydown', onKey);
-  }, [closeOnEscape, onClose, stackToken]);
+  }, [closeOnEscape, onClose, entry]);
 
   // Focus management: move focus into the dialog on open, trap Tab within it,
   // and restore focus to the trigger on close. Without this, Tab escapes behind
   // the scrim and focus is never returned - a keyboard/screen-reader trap.
   useEffect(() => {
-    const previouslyFocused = document.activeElement as HTMLElement | null;
     const panel = panelRef.current;
     const getFocusable = () =>
       panel
@@ -100,7 +126,7 @@ export function Modal({
     else panel?.focus();
 
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.key !== 'Tab' || !panel || !isTopModal(stackToken)) return;
+      if (e.defaultPrevented || e.key !== 'Tab' || !panel || !isTopModal(entry)) return;
       const items = getFocusable();
       if (items.length === 0) {
         e.preventDefault();
@@ -123,7 +149,6 @@ export function Modal({
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      previouslyFocused?.focus?.();
     };
   }, []);
 
@@ -138,15 +163,16 @@ export function Modal({
   // Portal events still bubble through React ancestors, including TitleBar.
   const portalTarget = document.getElementById('root') ?? document.body;
   return createPortal(
+    <RelayMotionSurface>
     <motion.div
       {...overlayMotion}
       ref={scrimRef}
-      className={`fixed inset-0 flex items-center justify-center p-4 ${scrimClassName}`}
+      className={`relay-dialog-scrim fixed inset-0 flex items-center justify-center p-4 ${scrimClassName}`}
       onClick={onScrimClick}
       onDoubleClick={onScrimDoubleClick}
     >
       <motion.div
-        {...dialogMotion}
+        {...(reducedMotion ? stationaryMotion : dialogMotion)}
         ref={panelRef}
         drag={dragControls ? true : false}
         dragControls={dragControls}
@@ -160,10 +186,10 @@ export function Modal({
         aria-label={ariaLabel}
         tabIndex={-1}
         // The scrim's target check keeps clicks inside the panel from closing it.
-        className={`bg-elevation-1 border border-seam-strong shadow-2xl rounded-2xl overflow-hidden ${panelClassName}`}
+        className={`relay-dialog overflow-x-hidden overflow-y-auto ${panelClassName}`}
       >
         {showHeader && (
-          <div className="flex shrink-0 items-center justify-between px-5 h-14 border-b border-seam">
+          <div className="relay-dialog-header flex shrink-0 items-center justify-between px-5 h-[52px]">
             <div className="flex items-center gap-2 min-w-0">
               {icon}
               <h2 id={titleId} className="text-text-primary text-[14px] font-semibold tracking-title truncate">{title}</h2>
@@ -171,15 +197,17 @@ export function Modal({
             <button
               onClick={onClose}
               aria-label="Close"
-              className="w-7 h-7 flex items-center justify-center rounded-lg hover:bg-fill-hover text-text-secondary hover:text-text-primary transition-colors duration-100"
+              type="button"
+              className="relay-dialog-close flex items-center justify-center text-text-secondary hover:text-text-primary"
             >
               <X size={14} />
             </button>
           </div>
         )}
-        {children}
+        <MotionConfig reducedMotion={reducedMotion ? 'always' : 'never'}>{children}</MotionConfig>
       </motion.div>
-    </motion.div>,
+    </motion.div>
+    </RelayMotionSurface>,
     portalTarget,
   );
 }

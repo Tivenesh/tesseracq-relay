@@ -4,7 +4,7 @@
  * grid cell. Each must be reachable and operable without a pointer.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 
 const invoke = vi.fn();
 vi.mock('@tauri-apps/api/core', () => ({ invoke: (...a: unknown[]) => invoke(...a) }));
@@ -152,10 +152,11 @@ describe('TerminalGrid empty cell', () => {
     const add = screen.getByRole('button', { name: 'Add a terminal to the grid' });
     fireEvent.click(add);
     expect(add.getAttribute('aria-expanded')).toBe('true');
-    const create = await screen.findByRole('button', { name: /Create New Terminal/ });
+    const picker = (await screen.findByText('Add to this grid')).parentElement!;
+    const create = within(picker).getByRole('button', { name: 'New terminal' });
     await waitFor(() => expect(document.activeElement).toBe(create));
     fireEvent.keyDown(create, { key: 'Escape' });
     expect(document.activeElement).toBe(add);
-    await waitFor(() => expect(screen.queryByRole('button', { name: /Create New Terminal/ })).toBeNull());
+    await waitFor(() => expect(create.isConnected).toBe(false));
   });
 });

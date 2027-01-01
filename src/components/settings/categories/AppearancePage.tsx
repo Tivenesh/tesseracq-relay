@@ -46,7 +46,7 @@ export default function AppearancePage() {
     <div>
       <PageHeader title="Appearance" description="Theme, density, accent color, UI font." />
 
-      <PageSection title="Theme">
+      <PageSection title="Display">
         <SettingRow label="Theme">
           <Segmented
             value={themeMode}
@@ -71,7 +71,7 @@ export default function AppearancePage() {
         </SettingRow>
         <SettingRow
           label="Colorful folder icons"
-          description="When off, all folders use one yellow icon (matches the sketch). When on, folders like .git, node_modules, docs get material-icon-theme's per-name colors."
+          description="Use different folder colors for names such as .git, node_modules and docs. Turn off to use one folder color."
         >
           <Toggle value={colorfulFolderIcons} onChange={setColorfulFolderIcons} />
         </SettingRow>

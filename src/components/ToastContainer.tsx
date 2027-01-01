@@ -1,9 +1,10 @@
-import { forwardRef, useEffect, useState } from 'react';
+import { forwardRef, useEffect, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { CheckCircle, XCircle, AlertTriangle, Info, X, ChevronDown, ChevronUp } from 'lucide-react';
 import { useToastStore } from '../store/toastStore';
 import type { Toast, ToastAction, ToastType } from '../store/toastStore';
-import { bannerMotion } from '../lib/motionTokens';
+import { bannerMotion, stationaryMotion } from '../lib/motionTokens';
+import { RelayMotionSurface, useRelayReducedMotion } from './ui/RelayMotion';
 import { formatRelativeTime } from '../lib/relativeTime';
 
 const ICON_MAP: Record<ToastType, typeof CheckCircle> = {
@@ -37,7 +38,7 @@ function actionClasses(a: ToastAction): string {
   const variant: 'primary' | 'neutral' | 'danger' = a.variant ?? (a.primary ? 'primary' : 'neutral');
   switch (variant) {
     case 'primary':
-      return 'text-white bg-gradient-to-b from-accent-secondary to-accent-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.2),0_1px_2px_rgba(0,0,0,0.3)] hover:brightness-110';
+      return 'text-[var(--accent-foreground)] bg-accent-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.2)] hover:brightness-95';
     case 'danger':
       return 'bg-warning/15 text-warning ring-1 ring-warning/40 hover:bg-warning/25';
     case 'neutral':
@@ -54,6 +55,7 @@ const ToastCard = forwardRef<HTMLDivElement, { toast: Toast; now: number }>(func
   { toast, now },
   ref,
 ) {
+  const reducedMotion = useRelayReducedMotion();
   const removeToast = useToastStore((s) => s.removeToast);
   const pauseAutoDismiss = useToastStore((s) => s.pauseAutoDismiss);
   const resumeAutoDismiss = useToastStore((s) => s.resumeAutoDismiss);
@@ -61,19 +63,28 @@ const ToastCard = forwardRef<HTMLDivElement, { toast: Toast; now: number }>(func
   const { id, type, title, message, actions, createdAt } = toast;
   const Icon = ICON_MAP[type];
   const hasActions = !!actions && actions.length > 0;
+  const hovered = useRef(false);
+  const focused = useRef(false);
 
   return (
+    <RelayMotionSurface>
     <motion.div
       ref={ref}
-      layout
-      {...bannerMotion}
+      layout={!reducedMotion}
+      {...(reducedMotion ? stationaryMotion : bannerMotion)}
       // An error is the one case worth interrupting a screen reader for.
       role={type === 'error' ? 'alert' : 'status'}
       // macOS keeps a banner up as long as the pointer is on it - you should
       // never lose a notification by reading it.
-      onMouseEnter={() => pauseAutoDismiss(id)}
-      onMouseLeave={() => resumeAutoDismiss(id)}
-      className="group material-popover pointer-events-auto w-[360px] rounded-2xl px-3.5 py-3"
+      onMouseEnter={() => { hovered.current = true; pauseAutoDismiss(id); }}
+      onMouseLeave={() => { hovered.current = false; if (!focused.current) resumeAutoDismiss(id); }}
+      onFocusCapture={() => { focused.current = true; pauseAutoDismiss(id); }}
+      onBlurCapture={(event) => {
+        if (event.currentTarget.contains(event.relatedTarget as Node | null)) return;
+        focused.current = false;
+        if (!hovered.current) resumeAutoDismiss(id);
+      }}
+      className="relay-toast group material-popover pointer-events-auto rounded-2xl px-3.5 py-3"
     >
       <div className="flex items-start gap-3">
         <Icon size={17} strokeWidth={2.2} className={`${ICON_COLOR[type]} mt-px shrink-0`} />
@@ -93,7 +104,7 @@ const ToastCard = forwardRef<HTMLDivElement, { toast: Toast; now: number }>(func
                     a.onClick();
                     removeToast(id);
                   }}
-                  className={`h-7 rounded-lg px-3.5 text-[12px] font-medium transition-[background-color,filter] duration-100 ${actionClasses(a)}`}
+                  className={`relay-button h-7 rounded-lg px-3.5 text-[12px] font-medium transition-[background-color,filter] duration-100 ${actionClasses(a)}`}
                 >
                   {a.label}
                 </button>
@@ -111,13 +122,14 @@ const ToastCard = forwardRef<HTMLDivElement, { toast: Toast; now: number }>(func
           <button
             onClick={() => removeToast(id)}
             aria-label="Dismiss notification"
-            className="text-text-tertiary opacity-0 transition-opacity duration-100 hover:text-text-secondary focus-visible:opacity-100 group-hover:opacity-100"
+            className="relay-toast-dismiss text-text-tertiary opacity-0 transition-opacity duration-100 hover:text-text-secondary focus-visible:opacity-100 group-hover:opacity-100"
           >
             <X size={13} strokeWidth={2.4} />
           </button>
         </div>
       </div>
     </motion.div>
+    </RelayMotionSurface>
   );
 });
 

@@ -23,6 +23,7 @@ vi.mock('framer-motion', async () => {
   };
   return {
     AnimatePresence: ({ children }: { children?: unknown }) => children,
+    MotionConfig: ({ children }: { children?: unknown }) => children,
     motion: new Proxy({} as Record<string, unknown>, {
       get: (_target, tag: string) =>
         forwardRef<unknown, Record<string, unknown>>((props, ref) =>
@@ -104,6 +105,32 @@ describe('ToastContainer', () => {
     fireEvent.mouseLeave(screen.getByRole('status'));
     advance(1000);
     expect(screen.queryByText('Hovered')).toBeNull();
+  });
+
+  it('keeps keyboard-focused notification actions available until focus leaves', () => {
+    addToast({ type: 'info', title: 'Keyboard review', duration: 1000, actions: [{ label: 'Review', onClick: vi.fn() }] });
+    render(<><ToastContainer /><button>Outside</button></>);
+    fireEvent.focus(screen.getByRole('button', { name: 'Review' }));
+    advance(5000);
+    expect(screen.queryByText('Keyboard review')).toBeTruthy();
+    fireEvent.blur(screen.getByRole('button', { name: 'Review' }), { relatedTarget: screen.getByRole('button', { name: 'Outside' }) });
+    advance(1000);
+    expect(screen.queryByText('Keyboard review')).toBeNull();
+  });
+
+  it('does not resume on pointer leave while keyboard focus is still inside', () => {
+    addToast({ type: 'info', title: 'Combined review', duration: 1000, actions: [{ label: 'Review', onClick: vi.fn() }] });
+    render(<ToastContainer />);
+    const card = screen.getByRole('status');
+    const action = screen.getByRole('button', { name: 'Review' });
+    fireEvent.mouseEnter(card);
+    fireEvent.focus(action);
+    fireEvent.mouseLeave(card);
+    advance(5000);
+    expect(screen.queryByText('Combined review')).toBeTruthy();
+    fireEvent.blur(action);
+    advance(1000);
+    expect(screen.queryByText('Combined review')).toBeNull();
   });
 
   it('runs an action and then dismisses the notification', () => {

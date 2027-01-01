@@ -10,6 +10,7 @@ import { toast } from '../store/toastStore';
 import { useInboxSummary } from '../hooks/useInboxSummary';
 import { useTerminalStore } from '../store/terminalStore';
 import { useSessionAttentionStore } from '../store/sessionAttentionStore';
+import './RelayPanes.css';
 
 const GITHUB_URL = 'https://github.com/Tivenesh/tesseracq-relay';
 
@@ -28,7 +29,7 @@ export function StatusBar() {
           <ProgressStripe />
         </div>
       )}
-      <div className="h-[var(--h-status)] flex items-center justify-end gap-1 px-2 material-chrome border-t border-seam-strong text-[11px] select-none">
+      <div className="relay-statusbar h-[var(--h-status)] flex items-center justify-end gap-1 px-2 text-[11px] select-none">
         <InboxCounts />
         <LimitStatus />
         <button
@@ -41,13 +42,13 @@ export function StatusBar() {
           }}
           aria-label="Open the Tesseracq Relay GitHub repository"
           title="Tesseracq Relay on GitHub"
-          className="inline-flex items-center gap-1 h-5 px-1.5 rounded text-text-tertiary hover:text-text-primary hover:bg-fill-hover transition-colors duration-100"
+          className="relay-status-link inline-flex items-center gap-1 h-5 px-1.5 rounded text-text-tertiary hover:text-text-primary hover:bg-fill-hover transition-colors duration-100"
         >
           <Github size={12} />
           <span>GitHub</span>
         </button>
         {appVersion && (
-          <span className="text-text-tertiary font-mono ml-1">v{appVersion}</span>
+          <span className="relay-status-version text-text-tertiary font-mono ml-1">v{appVersion}</span>
         )}
       </div>
     </div>

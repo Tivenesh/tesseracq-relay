@@ -1,3 +1,4 @@
+import '../RelayWorkspace.css';
 import { Search } from 'lucide-react';
 
 interface Props {
@@ -7,7 +8,7 @@ interface Props {
 
 export function SettingsSearch({ value, onChange }: Props) {
   return (
-    <div className="flex items-center bg-elevation-1 border border-seam-strong focus-within:border-[var(--accent-label)] rounded-lg px-2.5 h-9 w-full transition-colors">
+    <div className="relay-settings-search flex items-center bg-elevation-1 border border-seam-strong focus-within:border-[var(--accent-label)] rounded-lg px-2.5 h-9 w-full transition-colors">
       <Search size={13} className="text-text-secondary mr-2 shrink-0" strokeWidth={1.75} />
       <input
         type="text"

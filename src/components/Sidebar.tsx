@@ -1,3 +1,4 @@
+import './RelayWorkspace.css';
 import { useEffect, useRef, useState } from 'react';
 import { TerminalSquare, FolderOpen, History, Plus, ChevronsRight, ChevronsLeft, ChevronDown, Settings, GitBranch, Flag, UserCog, Workflow, LayoutList, Keyboard } from 'lucide-react';
 import type { LucideIcon } from 'lucide-react';
@@ -58,7 +59,7 @@ export function Sidebar() {
 
   if (sidebarCollapsed) {
     return (
-      <div className="h-full flex flex-col items-center py-2 gap-1" style={{ width: 'var(--w-rail)' }}>
+      <div className="relay-workspace-rail relay-workspace-rail--collapsed h-full flex flex-col items-center py-2 gap-1" style={{ width: 'var(--w-rail)' }}>
           <Tooltip label="Expand Sidebar" side="right">
             <button
               onClick={toggleSidebarCollapse}
@@ -113,7 +114,7 @@ export function Sidebar() {
   }
 
   return (
-    <div className="h-full flex flex-col">
+    <div className="relay-workspace-rail h-full flex flex-col">
       <div className="sidebar-nav-row px-3 pt-2 pb-4">
         <div className="flex items-center justify-between pl-2 mb-2">
           <span className="text-[10px] font-medium tracking-[0.1em] uppercase text-text-tertiary">Workspace</span>
@@ -144,7 +145,7 @@ export function Sidebar() {
       </div>
 
       {/* Body - one navigator at a time */}
-      <div className="flex-1 min-h-0 flex flex-col overflow-hidden">
+      <div key={nav} className="relay-workspace-enter flex-1 min-h-0 flex flex-col overflow-hidden">
         {nav === 'sessions' && (
           <>
             {sessionCount > 0 && <div className="flex items-center gap-1.5 px-5 pt-4 pb-2 text-text-secondary text-[11px] font-medium">
@@ -172,7 +173,14 @@ export function Sidebar() {
             <LimitStrip />
             <OrchestrationSidebarGroups />
             <RaceSidebarGroups />
-            <SessionCards />
+            {sessionCount === 0 ? (
+              <div className="relay-sidebar-empty">
+                <div className="relay-sidebar-empty-icon" aria-hidden="true"><TerminalSquare size={23} strokeWidth={1.4} /></div>
+                <h3>No sessions yet</h3>
+                <p>Your active work will appear here.</p>
+                <span>Start a session below to begin.</span>
+              </div>
+            ) : <SessionCards />}
           </>
         )}
         {nav === 'files' && (

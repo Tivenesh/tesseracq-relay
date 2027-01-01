@@ -1,5 +1,6 @@
+import './RelayWorkspace.css';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion } from 'framer-motion';
 import { invoke } from '@tauri-apps/api/core';
 // Side effect: points @monaco-editor/react at the bundled Monaco. Without it the
 // loader falls back to a CDN script that the CSP blocks, rejects with a DOM Event,
@@ -16,7 +17,8 @@ import { usePasteStore, type PasteEntry } from '../store/pasteStore';
 import { looksLikePastePlaceholder } from '../lib/terminalInput';
 import { detectKindClient, kindToExt } from '../lib/pasteKind';
 import { toast } from '../store/toastStore';
-import { drawerMotion } from '../lib/motionTokens';
+import { drawerMotion, stationaryMotion } from '../lib/motionTokens';
+import { RelayMotionSurface, useRelayReducedMotion } from './ui/RelayMotion';
 import { writePromptToTerminal } from '../lib/promptSend';
 import { insertIntoPromptBar } from '../lib/terminalFocus';
 
@@ -46,6 +48,7 @@ const SNIPPET_CATEGORY = 'Prompts';
 type SidePanel = 'none' | 'guide' | 'snippets';
 
 export function PromptEditorDrawer() {
+  const reducedMotion = useRelayReducedMotion();
   const open = useAppStore((s) => s.promptEditorOpen);
   const seedTargetId = useAppStore((s) => s.promptEditorTargetId);
   const closeEditor = useAppStore((s) => s.closePromptEditor);
@@ -298,9 +301,7 @@ export function PromptEditorDrawer() {
   const canSubmit = !busy && !!content.trim() && !!targetId;
 
   return (
-    <AnimatePresence>
-      {open && (
-        <>
+    <RelayMotionSurface>
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
@@ -310,11 +311,12 @@ export function PromptEditorDrawer() {
             onClick={closeEditor}
           />
           <motion.div
-            {...drawerMotion(700)}
-            className="fixed top-0 right-0 bottom-0 w-[680px] max-w-[95vw] material-overlay rounded-l-xl z-[201] flex flex-col"
+            {...(reducedMotion ? stationaryMotion : drawerMotion(700))}
+            role="dialog" aria-modal="true" aria-label="Prompt Editor"
+            className="relay-dialog relay-edge-drawer relay-prompt-drawer fixed top-0 right-0 bottom-0 w-[680px] max-w-[95vw] material-overlay rounded-l-xl z-[201] flex flex-col"
           >
             {/* Header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-seam">
+            <div className="relay-dialog-header flex items-center justify-between px-4 py-3 border-b border-seam">
               <h2 className="text-text-primary text-sm font-medium">Prompt Editor</h2>
               <div className="flex items-center gap-1">
                 <button
@@ -343,7 +345,7 @@ export function PromptEditorDrawer() {
                 </button>
                 <button
                   onClick={closeEditor}
-                  className="p-1.5 rounded text-text-tertiary hover:text-text-primary hover:bg-fill-hover"
+                  className="relay-dialog-close p-1.5 rounded text-text-tertiary hover:text-text-primary hover:bg-fill-hover"
                   aria-label="Close"
                 >
                   <X size={16} />
@@ -430,7 +432,7 @@ export function PromptEditorDrawer() {
 
               {/* Side panel */}
               {side !== 'none' && (
-                <div className="w-[260px] flex-shrink-0 border-l border-seam flex flex-col">
+                <div key={side} className="relay-prompt-library relay-workspace-enter w-[260px] flex-shrink-0 border-l border-seam flex flex-col">
                   {side === 'guide' ? (
                     <>
                       <div className="p-2 border-b border-seam">
@@ -570,8 +572,6 @@ export function PromptEditorDrawer() {
               </div>
             </div>
           </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+    </RelayMotionSurface>
   );
 }

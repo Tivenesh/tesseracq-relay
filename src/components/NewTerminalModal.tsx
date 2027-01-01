@@ -1,3 +1,4 @@
+import './RelayWorkspace.css';
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'framer-motion';
 import { FolderOpen, Terminal, GitBranch, GitFork, Plus, Loader2, ChevronDown, Pencil, Pin, PinOff, Trash2, SlidersHorizontal, KeyRound } from 'lucide-react';
@@ -544,7 +545,7 @@ export function NewTerminalModal() {
       onClose={closeNewTerminalModal}
       closeOn="doubleClick"
       scrimClassName="bg-black/50 z-50"
-      panelClassName="w-full max-w-[600px] max-h-[calc(100vh-48px)] flex flex-col"
+      panelClassName="relay-new-session w-full max-w-[600px] max-h-[calc(100vh-48px)] flex flex-col"
       showHeader
       title={plainShell ? 'New Shell' : 'New Session'}
       icon={<Terminal size={16} className="text-text-secondary" />}
@@ -552,7 +553,7 @@ export function NewTerminalModal() {
         {/* Content - ordered by decision priority: WHO runs (agent) → WHAT
             setup (profile) → WHERE (folder) → details. Rarely-touched knobs
             live behind the Advanced disclosure. */}
-        <div className="p-6 space-y-6 overflow-y-auto flex-1 min-h-0">
+        <div className="relay-new-session-body p-6 space-y-6 overflow-y-auto flex-1 min-h-0">
           <p className="text-[13px] leading-relaxed text-text-secondary">Choose an agent and project folder to start a session.</p>
           {/* Agent */}
           {!plainShell && (
@@ -1100,7 +1101,7 @@ export function NewTerminalModal() {
         </div>
 
         {/* Footer */}
-        <div className="flex shrink-0 justify-end gap-2 px-6 py-4 border-t border-seam">
+        <div className="relay-workspace-footer flex shrink-0 justify-end gap-2 px-6 py-4 border-t border-seam">
           <Button variant="ghost" onClick={closeNewTerminalModal}>
             Cancel
           </Button>

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
-import { X, Plus, Trash2, Save, FolderOpen, User, KeyRound } from 'lucide-react';
+import { Plus, Trash2, Save, FolderOpen, SlidersHorizontal, KeyRound } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { open } from '@tauri-apps/plugin-dialog';
 import { useAppStore, NEW_PROFILE_ID } from '../store/appStore';
@@ -12,7 +12,7 @@ import { ArgsEditor } from './ArgsEditor';
 import { Button } from './ui/Button';
 import { Modal } from './ui/Modal';
 import { ListRow } from './ui/ListRow';
-import { EmptyState } from './ui/EmptyState';
+import './RelayWorkspace.css';
 import type { CredentialBinding } from '../lib/credentials';
 import { SECRET_ENV_RE } from '../lib/agentPresets';
 import { useAgentRegistryStore } from '../store/agentRegistryStore';
@@ -49,8 +49,14 @@ export function ProfileModal() {
   const openAddKey = useAgentRegistryStore((s) => s.openAddKey);
   const addKeyOpen = useAgentRegistryStore((s) => s.addKeyOpen);
   const [profiles, setProfiles] = useState<ConfigProfile[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(false);
   const [selectedProfile, setSelectedProfile] = useState<ConfigProfile | null>(null);
   const [isCreating, setIsCreating] = useState(false);
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (isCreating) nameInputRef.current?.focus();
+  }, [isCreating, selectedProfile?.id]);
   // Focused mode: opened for ONE profile (the pencil in the New Session
   // list) or for creating a new one (NEW_PROFILE_ID sentinel) - no list
   // pane, just the editor; saving or deleting closes the dialog. Opened
@@ -87,11 +93,16 @@ export function ProfileModal() {
   }, [focusedCreate]);
 
   const loadProfiles = async () => {
+    setLoading(true);
+    setLoadError(false);
     try {
       const loadedProfiles = await invoke<ConfigProfile[]>('get_profiles');
       setProfiles(loadedProfiles);
     } catch (err) {
+      setLoadError(true);
       reportInvokeFailure('get_profiles', err);
+    } finally {
+      setLoading(false);
     }
   };
 
@@ -170,30 +181,17 @@ export function ProfileModal() {
       onClose={closeProfileModal}
       closeOn="doubleClick"
       scrimClassName="bg-black/50 z-[60]"
-      panelClassName={`w-full ${focused ? 'max-w-xl' : 'max-w-3xl'}`}
+      panelClassName={`relay-profiles w-full ${focused || profiles.length === 0 ? 'max-w-xl' : 'max-w-3xl'}`}
+      showHeader
+      title={focusedCreate ? 'New Profile' : focused ? `Edit Profile${selectedProfile ? ` · ${selectedProfile.name}` : ''}` : 'Profiles'}
+      icon={<SlidersHorizontal size={16} />}
     >
-        {/* Header */}
-        <div className="flex items-center justify-between px-4 h-11 border-b border-seam">
-          <h2 className="text-text-primary text-[14px] font-semibold">
-            {focusedCreate
-              ? 'New Profile'
-              : focused
-                ? `Edit Profile${selectedProfile ? ` · ${selectedProfile.name}` : ''}`
-                : 'Configuration Profiles'}
-          </h2>
-          <button
-            onClick={closeProfileModal}
-            className="p-1 rounded hover:bg-fill-hover text-text-tertiary transition-colors"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
         {/* Content */}
-        <div className="flex h-[500px]">
+        <div className={`relay-profiles-body flex ${selectedProfile || profiles.length > 0 ? 'relay-profiles-body--editing' : 'relay-profiles-body--empty'}`}>
           {/* Profile List - hidden in focused single-profile edit */}
-          {!focused && (
-          <div className="w-64 border-r border-seam p-3 flex flex-col">
+          {!focused && profiles.length > 0 && (
+          <div className="relay-profiles-list w-56 border-r border-seam p-3 flex flex-col">
+            <p className="relay-workspace-eyebrow px-2 mb-3">Saved setups <span>{profiles.length}</span></p>
             <Button
               variant="primary"
               size="sm"
@@ -201,7 +199,7 @@ export function ProfileModal() {
               icon={<Plus size={14} />}
               className="w-full mb-3"
             >
-              New Profile
+              New profile
             </Button>
 
             <div className="flex-1 overflow-y-auto space-y-0.5">
@@ -213,7 +211,7 @@ export function ProfileModal() {
                     setSelectedProfile(profile);
                     setIsCreating(false);
                   }}
-                  className="items-start py-1.5"
+                  className="relay-profile-row items-start py-2.5"
                 >
                   <div className="flex-1 min-w-0">
                     <p className="text-text-primary text-[12px] font-medium truncate">{profile.name}</p>
@@ -222,22 +220,15 @@ export function ProfileModal() {
                 </ListRow>
               ))}
 
-              {profiles.length === 0 && (
-                <EmptyState
-                  icon={<User size={20} strokeWidth={1.75} />}
-                  title="No profiles yet"
-                  description="Save Claude command-line flags and env vars as reusable profiles."
-                  compact
-                />
-              )}
+              {profiles.length === 0 && <p className="px-2 py-3 text-text-tertiary text-[12px] leading-relaxed">Your saved profiles will appear here.</p>}
             </div>
           </div>
           )}
 
           {/* Profile Editor */}
-          <div className="flex-1 p-4 overflow-y-auto">
+          <div className="relay-profile-editor flex-1 min-w-0 p-5 overflow-y-auto">
             {selectedProfile ? (
-              <div className="space-y-4">
+              <div key={selectedProfile.id} className="relay-workspace-enter space-y-4">
                 <div>
                   <label className="block text-text-secondary text-[12px] mb-1.5">Agent</label>
                   <AgentPicker
@@ -262,6 +253,7 @@ export function ProfileModal() {
                 <div>
                   <label className="block text-text-secondary text-[12px] mb-1.5">Name</label>
                   <input
+                    ref={nameInputRef}
                     type="text"
                     value={selectedProfile.name}
                     placeholder="New Profile"
@@ -468,34 +460,23 @@ export function ProfileModal() {
                   </div>
                 )}
 
-                {/* LTR action-row convention: primary lives at the far right,
-                    destructive/secondary to its left. */}
-                <div className="flex justify-end gap-2 pt-4 border-t border-seam">
-                  {!isCreating && (
-                    <Button
-                      variant="danger"
-                      onClick={() => handleDeleteProfile(selectedProfile.id)}
-                      icon={<Trash2 size={14} />}
-                    >
-                      Delete
-                    </Button>
-                  )}
-                  <Button
-                    variant="primary"
-                    onClick={handleSaveProfile}
-                    icon={<Save size={14} />}
-                  >
-                    Save Profile
-                  </Button>
-                </div>
               </div>
             ) : (
-              <div className="h-full flex items-center justify-center text-text-tertiary text-[13px]">
-                Select a profile or create a new one
+              <div className="relay-profile-empty relay-workspace-enter" aria-busy={loading}>
+                <div className="relay-profile-emblem" aria-hidden="true"><SlidersHorizontal size={28} strokeWidth={1.35} /></div>
+                <h3>{loading ? 'Loading profiles' : loadError ? 'Profiles could not be loaded' : profiles.length > 0 ? 'Choose a profile' : 'No profiles yet'}</h3>
+                <p className="relay-profile-empty-copy">{loading ? 'Getting your saved setups.' : loadError ? 'Try loading your saved setups again.' : profiles.length > 0 ? 'Choose a saved profile to edit its agent, folder and launch options.' : 'Save an agent, project folder and launch options to use again.'}</p>
+                {!loading && (loadError ? <Button variant="secondary" onClick={loadProfiles}>Try again</Button> : <Button variant="primary" onClick={handleCreateProfile} icon={<Plus size={14} />}>New profile</Button>)}
               </div>
             )}
           </div>
         </div>
+        {selectedProfile && (
+          <div className="relay-workspace-footer flex shrink-0 justify-end gap-2 px-5 py-3 border-t border-seam">
+            {!isCreating && <Button variant="danger" onClick={() => handleDeleteProfile(selectedProfile.id)} icon={<Trash2 size={14} />}>Delete</Button>}
+            <Button variant="primary" onClick={handleSaveProfile} icon={<Save size={14} />}>Save profile</Button>
+          </div>
+        )}
     </Modal>
   );
 }

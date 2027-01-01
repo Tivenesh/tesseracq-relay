@@ -82,14 +82,14 @@ export function SidebarWindowHeader({ collapsed }: { collapsed: boolean }) {
           appWindow.startDragging();
         }
       }}
-      className={`drag-region select-none flex-shrink-0 flex items-center ${
+      className={`relay-sidebar-brand drag-region select-none flex-shrink-0 flex items-center ${
         collapsed ? 'flex-col justify-center gap-2 py-3' : 'h-[var(--h-toolbar)] gap-2.5 px-5'
       }`}
     >
       {isMac && <TrafficLights vertical={collapsed} />}
-      <img src={appIcon} alt="Tesseracq Labs" className="w-[26px] h-[26px]" draggable={false} />
+      <span className="relay-sidebar-brand-mark"><img src={appIcon} alt="Tesseracq Labs" className="w-[26px] h-[26px]" draggable={false} /></span>
       {!collapsed && (
-        <span className="text-[13px] font-semibold text-text-primary tracking-tight">Tesseracq Relay</span>
+        <span className="relay-sidebar-brand-name text-[13px] font-semibold text-text-primary tracking-tight">Tesseracq Relay</span>
       )}
     </div>
   );

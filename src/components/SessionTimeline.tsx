@@ -1,6 +1,7 @@
 import { useState, useEffect, useMemo } from 'react';
-import { motion } from 'framer-motion';
-import { X, Clock, Play, Search, RotateCw } from 'lucide-react';
+import { Modal } from './ui/Modal';
+import './RelayWorkspace.css';
+import { Clock, Play, Search, RotateCw } from 'lucide-react';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from '../store/appStore';
 import { useTerminalStore } from '../store/terminalStore';
@@ -105,37 +106,14 @@ export function SessionTimeline() {
   };
 
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.15 }}
-      className="fixed inset-0 bg-black/50 flex items-center justify-center z-50"
-      onDoubleClick={closeSessionTimeline}
+    <Modal
+      onClose={closeSessionTimeline}
+      closeOn="doubleClick"
+      panelClassName="relay-session-timeline w-full max-w-2xl max-h-[80vh] overflow-hidden flex flex-col"
+      showHeader
+      title="Session Timeline"
+      icon={<Clock size={16} />}
     >
-      <motion.div
-        initial={{ opacity: 0, scale: 0.98 }}
-        animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.98 }}
-        transition={{ duration: 0.15 }}
-        onDoubleClick={(e) => e.stopPropagation()}
-        className="material-sheet rounded-lg w-full max-w-2xl overflow-hidden max-h-[80vh] flex flex-col"
-      >
-        {/* Header */}
-        <div className="flex items-center justify-between p-4 border-b border-border">
-          <div className="flex items-center gap-2">
-            <Clock size={16} className="text-accent-primary" />
-            <h2 className="text-text-primary text-[14px] font-semibold">Session Timeline</h2>
-            <span className="text-text-tertiary text-[11px]">F7</span>
-          </div>
-          <button
-            onClick={closeSessionTimeline}
-            className="p-1 rounded hover:bg-fill-hover text-text-tertiary transition-colors"
-          >
-            <X size={16} />
-          </button>
-        </div>
-
         {/* Filter */}
         <div className="px-4 pt-3 pb-2">
           <div className="relative">
@@ -171,7 +149,7 @@ export function SessionTimeline() {
               {filtered.map((session) => {
                 const isRunning = !session.ended_at;
                 return (
-                  <div key={session.id} className="relative flex gap-4 pb-4">
+                  <div key={session.id} className="relay-timeline-entry relative flex gap-4 pb-4">
                     {/* Timeline dot */}
                     <div className="relative z-10 mt-1.5 flex-shrink-0">
                       <div
@@ -210,7 +188,7 @@ export function SessionTimeline() {
                           <button
                             onClick={() => handleResume(session)}
                             disabled={resuming === session.id}
-                            className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-accent-primary bg-accent-primary/10 hover:bg-accent-primary/20 transition-colors opacity-0 group-hover:opacity-100 disabled:opacity-50 flex-shrink-0"
+                            className="flex items-center gap-1 px-2 py-1 rounded-md text-[11px] text-accent-primary bg-accent-primary/10 hover:bg-accent-primary/20 transition-colors opacity-0 group-hover:opacity-100 focus-visible:opacity-100 disabled:opacity-50 flex-shrink-0"
                           >
                             <Play size={10} />
                             {resuming === session.id ? 'Resuming...' : 'Resume'}
@@ -224,7 +202,6 @@ export function SessionTimeline() {
             </div>
           )}
         </div>
-      </motion.div>
-    </motion.div>
+    </Modal>
   );
 }

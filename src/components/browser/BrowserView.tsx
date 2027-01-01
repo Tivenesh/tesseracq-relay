@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import { invoke } from '@tauri-apps/api/core';
 import {
   ArrowLeft,
   ArrowRight,
@@ -15,6 +16,7 @@ import {
   Loader2,
   Info,
   Crosshair,
+  ArrowUpRight,
 } from 'lucide-react';
 import { useBrowserStore, activeTab, type BrowserTab } from '../../store/browserStore';
 import { canGoBack, canGoForward } from '../../lib/browser/history';
@@ -35,14 +37,15 @@ import { useOcclusion } from './useOcclusion';
 import { Tooltip } from '../ui/Tooltip';
 import { ProgressStripe } from '../ui/ProgressStripe';
 import { Button } from '../ui/Button';
+import '../RelayPanes.css';
 
 const iconBtn =
-  'w-7 h-7 flex items-center justify-center rounded text-text-secondary hover:bg-fill-hover hover:text-text-primary transition-colors duration-100 disabled:opacity-35 disabled:pointer-events-none';
+  'relay-browser-icon-button w-7 h-7 flex items-center justify-center rounded text-text-secondary hover:bg-fill-hover hover:text-text-primary transition-colors duration-100 disabled:opacity-35 disabled:pointer-events-none';
 
 // The element picker is the one toolbar control that talks to the agent, so it
 // carries the accent instead of the neutral iconBtn look.
 const pickBtn =
-  'relative w-7 h-7 flex items-center justify-center rounded transition-colors duration-100 disabled:opacity-35 disabled:pointer-events-none';
+  'relay-browser-icon-button relative w-7 h-7 flex items-center justify-center rounded transition-colors duration-100 disabled:opacity-35 disabled:pointer-events-none';
 const pickBtnIdle =
   'text-text-secondary hover:text-text-primary hover:bg-fill-hover';
 const pickBtnActive = 'bg-fill-active text-accent-primary';
@@ -60,6 +63,7 @@ interface Props {
 export function BrowserView({ resizing }: Props) {
   const tab = useBrowserStore(activeTab);
   const pickingTabId = useBrowserStore((s) => s.pickingTabId);
+  const addressRef = useRef<HTMLInputElement>(null);
 
   // Esc while the app (not the page) has focus also cancels the picker.
   useEffect(() => {
@@ -72,21 +76,21 @@ export function BrowserView({ resizing }: Props) {
   }, [pickingTabId]);
 
   return (
-    <div className="h-full flex flex-col min-w-0 bg-elevation-0" data-testid="browser-view">
+    <div className="relay-browser h-full flex flex-col min-w-0" data-testid="browser-view">
       <TabStrip />
-      <Toolbar tab={tab} />
+      <Toolbar tab={tab} inputRef={addressRef} />
       <BookmarksBar />
       {tab && pickingTabId === tab.id && (
         <div
           role="status"
-          className="flex items-center gap-2 px-3 py-1.5 bg-elevation-1 border-b border-seam text-[12px] text-text-secondary shrink-0"
+          className="relay-browser-notice flex items-center gap-2 px-3 py-1.5 border-b text-[12px] text-text-secondary shrink-0"
         >
           <Crosshair size={13} className="text-accent-primary shrink-0" />
           <span className="flex-1 min-w-0 truncate">Click an element on the page. Esc cancels.</span>
         </div>
       )}
       {tab?.notice && (
-        <div className="flex items-center gap-2 px-3 py-1.5 bg-elevation-1 border-b border-seam text-[12px] text-text-secondary shrink-0">
+        <div className="relay-browser-notice flex items-center gap-2 px-3 py-1.5 border-b text-[12px] text-text-secondary shrink-0">
           <Info size={13} className="text-accent-primary shrink-0" />
           <span className="flex-1 min-w-0 truncate">{tab.notice}</span>
           <button
@@ -99,7 +103,7 @@ export function BrowserView({ resizing }: Props) {
           </button>
         </div>
       )}
-      <PageArea tab={tab} resizing={resizing} />
+      <PageArea tab={tab} resizing={resizing} onFocusAddress={() => addressRef.current?.focus()} />
     </div>
   );
 }
@@ -113,16 +117,15 @@ function TabStrip() {
   const addTab = useBrowserStore((s) => s.addTab);
 
   return (
-    <div className="flex items-center gap-0.5 h-9 px-2 shrink-0 overflow-hidden border-b border-seam" role="tablist" aria-label="Browser tabs">
+    <div className="relay-browser-tabbar">
+      <div className="relay-browser-tabs" role="tablist" aria-label="Browser tabs">
       {tabs.map((t) => {
         const active = t.id === activeTabId;
         const label = tabLabel(t);
         return (
           <div
             key={t.id}
-            className={`group flex items-center gap-1.5 h-7 pl-2.5 pr-1 rounded min-w-[72px] flex-[0_1_190px] ${
-              active ? 'bg-elevation-2 text-text-primary' : 'text-text-secondary hover:bg-fill-hover'
-            }`}
+            className={`relay-browser-tab group ${active ? 'is-active' : ''}`}
           >
             {t.loading ? (
               <Loader2 size={13} className="animate-spin text-accent-primary shrink-0" />
@@ -145,7 +148,7 @@ function TabStrip() {
               type="button"
               aria-label={`Close ${label}`}
               onClick={() => closeTab(t.id)}
-              className={`w-5 h-5 flex items-center justify-center rounded text-text-tertiary hover:bg-fill-hover hover:text-text-primary shrink-0 ${
+              className={`relay-browser-tab-close w-5 h-5 flex items-center justify-center rounded text-text-tertiary hover:bg-fill-hover hover:text-text-primary shrink-0 ${
                 active ? '' : 'opacity-0 group-hover:opacity-100 focus:opacity-100'
               }`}
             >
@@ -154,12 +157,12 @@ function TabStrip() {
           </div>
         );
       })}
+      </div>
       <Tooltip label="New tab">
         <button type="button" className={`${iconBtn} shrink-0`} aria-label="New tab" onClick={() => addTab()}>
           <Plus size={14} />
         </button>
       </Tooltip>
-      <div className="flex-1" />
       <Tooltip label={layout === 'split' ? 'Browser full width' : 'Split with terminal'}>
         <button
           type="button"
@@ -175,12 +178,11 @@ function TabStrip() {
   );
 }
 
-function Toolbar({ tab }: { tab: BrowserTab | undefined }) {
+function Toolbar({ tab, inputRef }: { tab: BrowserTab | undefined; inputRef: RefObject<HTMLInputElement> }) {
   const bookmarks = useBrowserStore((s) => s.bookmarks);
   const toggleBookmark = useBrowserStore((s) => s.toggleBookmark);
   const picking = useBrowserStore((s) => !!tab && s.pickingTabId === tab.id);
   const [draft, setDraft] = useState('');
-  const inputRef = useRef<HTMLInputElement>(null);
 
   const url = tab?.url ?? '';
   // Follow the page while the user isn't typing; switching tabs always resets.
@@ -208,7 +210,7 @@ function Toolbar({ tab }: { tab: BrowserTab | undefined }) {
   };
 
   return (
-    <div className="relative flex items-center gap-1 h-10 px-2 bg-elevation-2 border-t border-seam shrink-0">
+    <div className="relay-browser-toolbar relative">
       <Tooltip label="Back">
         <button
           type="button"
@@ -254,14 +256,14 @@ function Toolbar({ tab }: { tab: BrowserTab | undefined }) {
           {picking && (
             <span
               aria-hidden
-              className="absolute inset-0 rounded-md ring-2 ring-accent-primary/60 animate-ping pointer-events-none"
+              className="relay-browser-picking-ring absolute inset-0 rounded-md ring-1 ring-accent-primary/60 pointer-events-none"
             />
           )}
           <Crosshair size={15} strokeWidth={2.25} className="relative" />
         </button>
       </Tooltip>
 
-      <label className="flex-1 min-w-0 flex items-center gap-2 h-[30px] mx-1 px-2.5 rounded-full bg-elevation-0 border border-seam focus-within:border-accent-primary/60">
+      <label className="relay-browser-address flex-1 min-w-0 flex items-center gap-2">
         <span className="sr-only">Address</span>
         {blank ? (
           <Search size={13} className="text-text-tertiary shrink-0" />
@@ -311,17 +313,14 @@ function BookmarksBar() {
   const removeBookmark = useBrowserStore((s) => s.removeBookmark);
   const tab = useBrowserStore(activeTab);
 
+  if (bookmarks.length === 0) return null;
+
   return (
     <div
-      className="flex items-center gap-0.5 h-[30px] px-2 bg-elevation-2 border-b border-seam-strong shrink-0 overflow-x-auto"
+      className="relay-browser-bookmarks flex items-center gap-0.5 h-[30px] px-2 border-b shrink-0 overflow-x-auto"
       aria-label="Bookmarks"
     >
-      {bookmarks.length === 0 ? (
-        <span className="px-2 text-[11.5px] text-text-tertiary truncate">
-          No bookmarks yet. Click the star to save a page here.
-        </span>
-      ) : (
-        bookmarks.map((b) => (
+      {bookmarks.map((b) => (
           <div
             key={b.url}
             className="group flex items-center h-[22px] rounded-md text-text-secondary hover:bg-fill-hover hover:text-text-primary focus-within:bg-fill-hover max-w-[200px] shrink-0"
@@ -349,13 +348,12 @@ function BookmarksBar() {
               <X size={11} />
             </button>
           </div>
-        ))
-      )}
+        ))}
     </div>
   );
 }
 
-function PageArea({ tab, resizing }: { tab: BrowserTab | undefined; resizing: boolean }) {
+function PageArea({ tab, resizing, onFocusAddress }: { tab: BrowserTab | undefined; resizing: boolean; onFocusAddress: () => void }) {
   const slotRef = useRef<HTMLDivElement>(null);
   const occluded = useOcclusion(slotRef);
   const tabs = useBrowserStore((s) => s.tabs);
@@ -392,10 +390,10 @@ function PageArea({ tab, resizing }: { tab: BrowserTab | undefined; resizing: bo
   }, [visibleId]);
 
   return (
-    <div className="flex-1 min-h-0 relative">
+    <div className="relay-browser-page flex-1 min-h-0 relative">
       <div ref={slotRef} className="absolute inset-0" data-testid="browser-page-slot" />
-      {tab && !tab.url && <NewTabPage tabId={tab.id} />}
-      {tab?.error && <LoadError tab={tab} />}
+      {tab && !tab.url && <NewTabPage tabId={tab.id} onFocusAddress={onFocusAddress} />}
+      {tab?.error && <LoadError key={`${tab.id}:${tab.url}`} tab={tab} />}
       {tab && tab.url && !tab.error && !pageVisible && (
         <div className="absolute inset-0 flex items-center justify-center text-[12px] text-text-tertiary">
           {resizing || occluded ? 'Page hidden while this is open' : tab.loading ? 'Loading…' : ''}
@@ -405,27 +403,33 @@ function PageArea({ tab, resizing }: { tab: BrowserTab | undefined; resizing: bo
   );
 }
 
-function NewTabPage({ tabId }: { tabId: string }) {
+function NewTabPage({ tabId, onFocusAddress }: { tabId: string; onFocusAddress: () => void }) {
   const bookmarks = useBrowserStore((s) => s.bookmarks);
   return (
-    <div className="absolute inset-0 overflow-auto flex flex-col items-center justify-center gap-4 p-6">
-      <div className="text-text-tertiary">
-        <Globe size={22} strokeWidth={1.5} />
-      </div>
-      <div className="text-center">
-        <h2 className="text-[14px] font-medium text-text-primary">Browse your project</h2>
-        <p className="mt-1 text-[12.5px] text-text-secondary">
-          Type a URL or search in the address bar{bookmarks.length ? ', or open a bookmark.' : '.'}
-        </p>
+    <div className="relay-browser-newtab absolute inset-0 overflow-auto">
+      <div className="relay-browser-welcome">
+        <svg className="relay-browser-emblem" width="108" height="83" viewBox="0 0 108 83" fill="none" aria-hidden>
+          <rect x="16.5" y="7.5" width="79" height="58" rx="11" className="relay-browser-emblem-back" />
+          <rect x="8.5" y="15.5" width="79" height="58" rx="11" className="relay-browser-emblem-front" />
+          <path d="M9 29h78M17 22.5h1m4 0h1m4 0h1" stroke="currentColor" strokeLinecap="round" />
+          <circle cx="48" cy="50" r="14" stroke="currentColor" />
+          <ellipse cx="48" cy="50" rx="6" ry="14" stroke="currentColor" />
+          <path d="M34 50h28m-26-7h24m-24 14h24" stroke="currentColor" />
+          <path d="m78 56 20 8-9 4-4 9-7-21Z" className="relay-browser-emblem-cursor" strokeLinejoin="round" />
+        </svg>
+        <span className="relay-browser-eyebrow">Project browser</span>
+        <h2>Preview your work</h2>
+        <p>Open a URL or search above{bookmarks.length ? ', or choose a saved page.' : ' to get started.'}</p>
+        <button type="button" className="relay-pane-action relay-browser-start" onClick={onFocusAddress}>Enter address <ArrowUpRight size={13} /></button>
       </div>
       {bookmarks.length > 0 && (
-        <div className="flex flex-wrap justify-center gap-2.5 max-w-[560px]">
+        <div className="relay-browser-saved flex flex-wrap justify-center gap-2.5 max-w-[560px]">
           {bookmarks.map((b) => (
             <button
               key={b.url}
               type="button"
               onClick={() => void navigateTab(tabId, b.url)}
-              className="w-40 p-3 rounded-md border border-seam bg-elevation-0 hover:bg-fill-hover text-left flex flex-col gap-1.5"
+              className="relay-browser-saved-page w-40 p-3 rounded-md border text-left flex flex-col gap-1.5"
             >
               <span className="text-[12.5px] font-semibold text-text-primary truncate w-full">{b.title}</span>
               <span className="text-[11px] font-mono text-text-tertiary truncate w-full">{hostOf(b.url)}</span>
@@ -437,18 +441,55 @@ function NewTabPage({ tabId }: { tabId: string }) {
   );
 }
 
+function externalErrorTarget(raw: string): { url: string; googleVerification: boolean } | null {
+  try {
+    const url = new URL(raw);
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return null;
+    const googleVerification = ['google.com', 'www.google.com'].includes(url.hostname)
+      && (url.pathname === '/sorry' || url.pathname.startsWith('/sorry/'));
+    // Never replay a challenge URL or follow its page-controlled continue URL.
+    return { url: googleVerification ? 'https://www.google.com/' : url.href, googleVerification };
+  } catch {
+    return null;
+  }
+}
+
 function LoadError({ tab }: { tab: BrowserTab }) {
+  const [opening, setOpening] = useState(false);
+  const [openError, setOpenError] = useState<string | null>(null);
+  const target = externalErrorTarget(tab.url);
+  const openExternal = async () => {
+    if (!target || opening) return;
+    setOpening(true);
+    setOpenError(null);
+    try {
+      await invoke('open_external_url', { url: target.url });
+    } catch (error) {
+      const detail = typeof error === 'string' ? error : error instanceof Error ? error.message : '';
+      setOpenError(`Could not open the default browser.${detail ? ` ${detail}` : ''}`);
+    } finally {
+      setOpening(false);
+    }
+  };
+
   return (
-    <div className="absolute inset-0 flex items-center justify-center p-6">
-      <div role="alert" className="w-[420px] max-w-full p-6 rounded-xl bg-elevation-2 border border-seam-strong flex flex-col gap-2.5">
+    <div className="relay-browser-error absolute inset-0 overflow-auto flex items-center justify-center p-6">
+      <div role="alert" className="relay-browser-error-card w-[420px] max-w-full p-6 rounded-xl border flex flex-col gap-2.5">
         <div className="flex items-center gap-2.5">
           <AlertTriangle size={20} className="text-error shrink-0" />
-          <h2 className="text-[15px] font-semibold text-text-primary">This page couldn't load</h2>
+          <h2 className="text-[15px] font-semibold text-text-primary">
+            {target?.googleVerification ? 'Google needs verification' : "This page couldn't load"}
+          </h2>
         </div>
         <p className="text-[12.5px] text-text-secondary leading-relaxed">
           <span className="font-mono text-text-primary">{hostOf(tab.url)}</span>: {tab.error}
         </p>
-        <div className="flex gap-2 mt-1.5">
+        {target?.googleVerification && (
+          <p className="text-[12.5px] text-text-secondary leading-relaxed">
+            Google redirected this search to a verification page. Open Google in your default browser and search there.
+          </p>
+        )}
+        <div className="flex flex-wrap gap-2 mt-1.5">
           <Button variant="primary" size="sm" onClick={() => reloadTab(tab.id)}>
             Retry
           </Button>
@@ -457,7 +498,13 @@ function LoadError({ tab }: { tab: BrowserTab }) {
               Go back
             </Button>
           )}
+          {target && (
+            <Button variant="secondary" size="sm" loading={opening} onClick={() => void openExternal()}>
+              {target.googleVerification ? 'Open Google in default browser' : 'Open in default browser'}
+            </Button>
+          )}
         </div>
+        {openError && <p role="status" className="text-[12.5px] text-error">{openError}</p>}
       </div>
     </div>
   );
