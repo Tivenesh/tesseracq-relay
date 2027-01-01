@@ -13,6 +13,7 @@ import { Splash } from './components/Splash';
 import { subscribeRaceTracking } from './store/raceStore';
 import { subscribeOrchestrator } from './lib/orchestratorRuntime';
 import { CloseSessionConfirm } from './components/CloseSessionConfirm';
+import { RecoveryBanner } from './components/RecoveryBanner';
 import { SetupWizard } from './components/SetupWizard';
 import { PreviewPanel } from './components/PreviewPanel';
 import { BrowserWorkspace } from './components/browser/BrowserWorkspace';
@@ -998,6 +999,8 @@ function App() {
               </motion.div>
             )}
           </AnimatePresence>
+
+          {!isDetached && <RecoveryBanner />}
 
           {/* Connected native panels share one canvas and thin separators. */}
           <div className="flex-1 flex min-h-0 overflow-hidden">

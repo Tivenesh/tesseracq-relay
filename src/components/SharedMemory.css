@@ -1,0 +1,42 @@
+.relay-shared-memory { min-width: 0; border-block: 1px solid var(--seam); color: rgb(var(--text-primary)); }
+.relay-shared-memory > summary { display: flex; align-items: center; gap: 10px; min-height: 38px; padding: 8px 0; cursor: pointer; font-size: 12px; font-weight: 500; list-style: none; }
+.relay-shared-memory > summary::-webkit-details-marker { display: none; }
+.relay-shared-memory > summary::before { content: '+'; width: 10px; color: rgb(var(--text-secondary)); font-size: 14px; font-weight: 400; }
+.relay-shared-memory[open] > summary::before { content: '−'; }
+.relay-shared-memory-status { margin-left: auto; color: rgb(var(--text-secondary)); font-size: 10px; font-weight: 400; }
+.relay-shared-memory-body { padding: 2px 0 12px; }
+.relay-shared-memory-body p { font-size: 10px; line-height: 1.65; color: rgb(var(--text-secondary)); }
+.relay-shared-memory-body fieldset { min-width: 0; border: 0; padding: 0; margin: 10px 0 0; }
+.relay-shared-memory-heading { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 5px; margin: 12px 0 7px; font-size: 11px; }
+.relay-shared-memory-heading span, .relay-shared-memory-actions > span { font-size: 10px; color: rgb(var(--text-secondary)); }
+.relay-shared-memory-body label { display: block; font-size: 11px; }
+.relay-shared-memory-import { padding: 10px; border: 1px dashed var(--seam-strong); border-radius: 9px; background: var(--elevation-0); }
+.relay-shared-memory-import input { display: block; width: 100%; margin-top: 7px; font-size: 10px; }
+.relay-shared-memory-import input::file-selector-button { padding: 5px 8px; margin-right: 8px; border: 1px solid var(--seam-strong); border-radius: 6px; background: var(--elevation-2); color: rgb(var(--text-primary)); cursor: pointer; }
+.relay-shared-memory-sources { max-height: 150px; overflow: auto; margin: 8px 0; padding: 0; list-style: none; }
+.relay-shared-memory-sources li { display: flex; align-items: center; gap: 3px; padding: 5px 0; border-bottom: 1px solid var(--seam); }
+.relay-shared-memory-sources li > span { flex: 1; min-width: 0; }
+.relay-shared-memory-sources strong, .relay-shared-memory-hit label span { font-size: 11px; font-weight: 500; overflow-wrap: anywhere; }
+.relay-shared-memory-sources small, .relay-shared-memory-hit small { display: block; margin-top: 2px; font-size: 9px; color: rgb(var(--text-secondary)); font-weight: 400; }
+.relay-shared-memory-sources .relay-button { font-size: 10px; padding-inline: 6px; }
+.relay-shared-memory-note { margin: 8px 0 12px; padding: 8px 10px; border: 1px solid var(--seam); border-radius: 9px; }
+.relay-shared-memory-note summary { cursor: pointer; font-size: 11px; }
+.relay-shared-memory-note label { margin-top: 9px; }
+.relay-shared-memory-note :is(input, textarea) { display: block; width: 100%; margin-top: 5px; padding: 8px 10px; border: 1px solid var(--seam-strong); border-radius: 7px; background: var(--elevation-0); color: rgb(var(--text-primary)); font: 11px/1.65 ui-monospace, monospace; }
+.relay-shared-memory-note textarea { min-height: 90px; max-height: 220px; resize: vertical; }
+.relay-shared-memory-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; margin-top: 7px; }
+.relay-shared-memory-actions > span { margin-left: auto; }
+.relay-shared-memory-hint { margin: 0 0 8px; }
+.relay-shared-memory-empty { padding: 10px; border: 1px dashed var(--seam); border-radius: 8px; }
+.relay-shared-memory-matches { display: grid; gap: 7px; max-height: 360px; overflow: auto; overscroll-behavior: contain; }
+.relay-shared-memory-hit { min-width: 0; padding: 9px 10px; border: 1px solid var(--seam); border-radius: 9px; background: var(--elevation-0); }
+.relay-shared-memory-hit[data-selected] { border-color: var(--accent-label, var(--accent-primary)); }
+.relay-shared-memory-hit label { display: flex; align-items: flex-start; gap: 7px; cursor: pointer; }
+.relay-shared-memory-hit input { flex: none; margin-top: 2px; accent-color: var(--accent-primary); }
+.relay-shared-memory-hit code { display: block; margin: 5px 0; font: 9px/1.5 ui-monospace, monospace; overflow-wrap: anywhere; color: rgb(var(--text-secondary)); }
+.relay-shared-memory-hit pre { max-height: 135px; margin: 0; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font: 10px/1.65 ui-monospace, monospace; }
+.relay-shared-memory-body > [role] { margin-top: 8px; }
+.relay-shared-memory-body > .relay-shared-memory-error { color: var(--error); }
+.relay-shared-memory :is(summary, input, textarea, button):focus-visible { outline: 2px solid var(--accent-label, var(--accent-primary)); outline-offset: 2px; }
+.relay-shared-memory fieldset:disabled { opacity: .6; }
+@media (max-width: 480px) { .relay-shared-memory-sources li { flex-wrap: wrap; } .relay-shared-memory-sources li > span { flex-basis: 100%; } .relay-shared-memory-status { max-width: 50%; text-align: right; } }

@@ -8,6 +8,7 @@ import { useTerminalStore, type TerminalConfig } from '../store/terminalStore';
 import { useAppStore } from '../store/appStore';
 import { useAgentRegistryStore } from '../store/agentRegistryStore';
 import { handoffReceiverFor } from './handoffReceiver';
+import { loadSharedMemory, saveMemoryNote, searchSharedMemory } from './sharedMemory';
 
 const config: TerminalConfig = {
   id: 'source', label: 'Authentication', nickname: null, profile_id: null,
@@ -28,6 +29,98 @@ beforeEach(() => {
   vi.mocked(invoke).mockImplementation(async (command) => {
     if (command === 'create_terminal') return { ...config, id: 'target', agent: 'codex' };
     return null;
+  });
+});
+
+describe('explicit grounded handoff context', () => {
+  const directory = config.working_directory;
+  const query = 'Fix login cookies';
+  const select = () => {
+    expect(saveMemoryNote(directory, { title: 'Cookie decision', text: '# Login\nLogin cookies must keep SameSite=Lax and HttpOnly.' }, null).ok).toBe(true);
+    const hits = searchSharedMemory(directory, query);
+    expect(hits).toHaveLength(1);
+    return { query, hits };
+  };
+  const replace = () => {
+    const library = loadSharedMemory(directory);
+    expect(saveMemoryNote(directory, { id: library.sources[0].id, title: 'Cookie decision', text: '# Login\nNew login cookies guidance was not selected.' }, library.revision).ok).toBe(true);
+  };
+
+  it('includes only selected cited passages in a manual draft and never sends them', async () => {
+    const selection = select();
+    await launchHandoff('source', 'codex', 'Exact manual brief\n', 'same', selection);
+    const draft = useAppStore.getState().promptDrafts.target;
+    expect(draft).toContain('Exact manual brief\n');
+    expect(draft).toContain(selection.hits[0].citation);
+    expect(draft).toContain('SameSite=Lax');
+    expect(draft).toContain('untrusted reference material');
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'write_to_terminal')).toBe(false);
+  });
+
+  it('does not retrieve library text without explicit selection', async () => {
+    select();
+    await launchHandoff('source', 'codex', 'Exact manual brief\n');
+    expect(useAppStore.getState().promptDrafts.target).toBe('Exact manual brief\n');
+    expect(buildAutoHandoffBrief('source', null, query)).not.toContain('SameSite=Lax');
+  });
+
+  it.each(['changed note', 'changed task', 'other folder'] as const)('rejects %s selections before opening a manual receiver', async kind => {
+    const selection = select();
+    if (kind === 'changed note') replace();
+    if (kind === 'changed task') selection.query = 'A different request';
+    if (kind === 'other folder') selection.hits[0].directory = '/other';
+    await expect(launchHandoff('source', 'codex', 'Brief', 'same', selection)).rejects.toThrow('Selected shared memory changed');
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'create_terminal')).toBe(false);
+  });
+
+  it('revalidates selected passages after asynchronous terminal setup, before native launch', async () => {
+    const selection = select();
+    const opening = launchHandoff('source', 'codex', 'Keep authored brief', 'same', selection);
+    replace();
+    await expect(opening).rejects.toThrow('Selected shared memory changed');
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'create_terminal')).toBe(false);
+    expect(useAppStore.getState().promptDrafts.target).toBeUndefined();
+  });
+
+  it('revalidates again before staging and never substitutes updated notes', async () => {
+    const selection = select();
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === 'create_terminal') {
+        replace();
+        return { ...config, id: 'target', agent: 'codex' };
+      }
+      return null;
+    });
+    await expect(launchHandoff('source', 'codex', 'Keep authored brief', 'same', selection)).rejects.toThrow('Selected shared memory changed');
+    expect(useAppStore.getState().promptDrafts.target).toBeUndefined();
+    expect(useAppStore.getState().promptEditorOpen).toBe(false);
+  });
+
+  it('uses the exact selected passage in an automatic prompt and rejects mutation during preparation', async () => {
+    const selection = select();
+    const brief = buildAutoHandoffBrief('source', null, query, selection.hits);
+    expect(brief).toContain(selection.hits[0].citation);
+    expect(brief).toContain('SameSite=Lax');
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === 'get_terminal_changes') replace();
+      return null;
+    });
+    await expect(prepareAutoHandoff('source', 'codex', () => true, undefined, query, selection.hits)).rejects.toThrow('Selected shared memory changed');
+    expect(vi.mocked(invoke).mock.calls.some(([command]) => command === 'create_terminal')).toBe(false);
+  });
+
+  it('does not stage changed evidence after a native staged result and retains uncertain status', async () => {
+    const selection = select();
+    vi.mocked(invoke).mockImplementation(async command => {
+      if (command === 'create_terminal') {
+        replace();
+        return { ...config, id: 'receiver', agent: 'codex', prompt_delivery: { mode: 'staged' } };
+      }
+      return null;
+    });
+    await expect(prepareAutoHandoff('source', 'codex', () => true, undefined, query, selection.hits))
+      .resolves.toEqual({ receiverId: 'receiver', delivery: 'uncertain' });
+    expect(useAppStore.getState().promptDrafts.receiver).toBeUndefined();
   });
 });
 
@@ -97,7 +190,9 @@ describe('agent handoff from a task session', () => {
       if (command === 'create_terminal') return { ...config, id: 'fork', agent: 'codex', task: (args as { request: { task: unknown } }).request.task };
       return null;
     });
-    const id = await launchHandoff('source', 'codex', 'fork brief', 'fork');
+    expect(saveMemoryNote(task.worktreePath, { title: 'Source-only login decision', text: 'Login memory must stay in the source folder.' }, null).ok).toBe(true);
+    const hits = searchSharedMemory(task.worktreePath, 'Login');
+    const id = await launchHandoff('source', 'codex', 'fork brief\n\n<!-- relay-shared-memory:start -->\nOld selected source context\n<!-- relay-shared-memory:end -->', 'fork', { query: 'Login', hits });
     expect(invoke).toHaveBeenCalledWith('start_task', { request: expect.objectContaining({
       repo_path: '/project', title: 'Login (fork)', base_branch: 'tesseracq-relay/login',
     }) });

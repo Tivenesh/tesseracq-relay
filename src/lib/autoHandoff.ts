@@ -7,6 +7,8 @@ import { getLastSubmissionAt } from './terminalActivity';
 import { handoffTaskText } from './sessionNarrative';
 import { likelySecret } from './projectMemory';
 import { accountReadings, explicitlyRefusedSessions, limitedSessions, type LimitSession } from './usageLimits';
+import { forgetRecovery, saveRecovery } from './relayRecovery';
+import { isMemorySelectionCurrent, type MemoryHit } from './sharedMemory';
 
 export type AutoHandoffAgent = 'claude' | 'codex';
 export const AUTO_HANDOFF_FRESH_MS = 60_000;
@@ -23,11 +25,14 @@ export interface ArmedHandoff {
   submittedAt: number | undefined;
   previousRefusalAt: number;
   claimed: boolean;
+  recoveryId: string;
+  memoryHits: MemoryHit[];
 }
 
 interface AutoHandoffState {
   armed: Record<string, ArmedHandoff>;
-  arm: (sourceId: string, target: AutoHandoffAgent, verifyCommand?: string, continuationTask?: string) => boolean;
+  armError: string;
+  arm: (sourceId: string, target: AutoHandoffAgent, verifyCommand?: string, continuationTask?: string, memoryHits?: MemoryHit[]) => boolean;
   disarm: (sourceId: string) => void;
 }
 
@@ -96,7 +101,9 @@ function conflict(id: string, arm: ArmedHandoff, now: number): string | null {
 
 export const useAutoHandoffStore = create<AutoHandoffState>((set, get) => ({
   armed: {},
-  arm: (sourceId, target, verifyCommand, continuationTask) => {
+  armError: '',
+  arm: (sourceId, target, verifyCommand, continuationTask, memoryHits = []) => {
+    set({ armError: '' });
     const source = useTerminalStore.getState().terminals.get(sourceId);
     if (!useAppStore.getState().usageLimitsEnabled || !source || preparing !== null
       || (target !== 'claude' && target !== 'codex')
@@ -105,6 +112,10 @@ export const useAutoHandoffStore = create<AutoHandoffState>((set, get) => ({
     if (Object.entries(get().armed).some(([id, arm]) => id !== sourceId && arm.cwd === source.config.working_directory)) return false;
     const task = continuationTask ?? initialContinuationTask(sourceId);
     if (validateContinuationTask(task)) return false;
+    if (!isMemorySelectionCurrent(source.config.working_directory, task, memoryHits)) {
+      set({ armError: 'Selected shared memory changed. Review and select passages again before arming.' });
+      return false;
+    }
     const reading = useUsageLimitStore.getState().byId[sourceId];
     const binding = reading?.binding;
     const arm: ArmedHandoff = {
@@ -112,21 +123,32 @@ export const useAutoHandoffStore = create<AutoHandoffState>((set, get) => ({
       createdAt: source.config.created_at, sessionId: source.config.claude_session_id
         || (binding?.cwd === source.config.working_directory ? binding.session_id : null),
       armedAt: Date.now(), submittedAt: getLastSubmissionAt(sourceId),
-      previousRefusalAt: reading?.refusal?.at ?? 0, claimed: false,
+      previousRefusalAt: reading?.refusal?.at ?? 0, claimed: false, recoveryId: '',
+      memoryHits: memoryHits.map(hit => ({ ...hit })),
     };
     if (!sourceMatches(sourceId, arm) || conflict(sourceId, arm, arm.armedAt)) return false;
+    const recoveryId = saveRecovery({ directory: arm.cwd, task, from: arm.sourceAgent, to: target,
+      ...(verifyCommand !== undefined ? { check: verifyCommand } : {}) });
+    if (!recoveryId) {
+      set({ armError: 'Could not save the local recovery task. The switch is off. Check local storage, remove secrets or shorten the task, then try again.' });
+      return false;
+    }
+    arm.recoveryId = recoveryId;
+    const previous = get().armed[sourceId];
+    if (previous && !previous.claimed) forgetRecovery(previous.recoveryId);
     set({ armed: { ...get().armed, [sourceId]: arm } });
     return true;
   },
   disarm: (sourceId) => set((state) => {
     if (!(sourceId in state.armed)) return state;
+    if (!state.armed[sourceId].claimed) forgetRecovery(state.armed[sourceId].recoveryId);
     const { [sourceId]: _removed, ...armed } = state.armed;
     return { armed };
   }),
 }));
 
 export function disarmAllAutoHandoffs(): void {
-  if (Object.keys(useAutoHandoffStore.getState().armed).length) useAutoHandoffStore.setState({ armed: {} });
+  for (const id of Object.keys(useAutoHandoffStore.getState().armed)) useAutoHandoffStore.getState().disarm(id);
 }
 
 /** Shared synchronous guard with the resume poller. */
@@ -174,22 +196,36 @@ export async function runAutoHandoffs(isCurrent: () => boolean = () => true, now
         && explicitlyRefusedSessions(sessions(), Date.now()).some((s) => s.id === id)
         && !conflict(id, claimed, Date.now());
     };
+    let outcome: 'pending' | 'delivered' | 'staged' | 'uncertain' = 'pending';
     try {
       const { prepareAutoHandoff } = await import('./handoff');
       if (!stillValid()) throw new Error('The session or automatic handoff changed.');
-      const result = await prepareAutoHandoff(id, claimed.target, stillValid, claimed.verifyCommand, claimed.continuationTask);
+      const result = await prepareAutoHandoff(id, claimed.target, stillValid, claimed.verifyCommand, claimed.continuationTask, claimed.memoryHits, claimed.recoveryId);
+      outcome = result.delivery;
       const agent = claimed.target === 'claude' ? 'Claude Code' : 'Codex';
       if (result.delivery === 'delivered') {
+        forgetRecovery(claimed.recoveryId);
         toast.success('Automatic handoff sent', `The task was submitted once to ${agent}. Check its session for progress or any login or permission request.`);
       } else if (result.delivery === 'staged') {
         toast.info('Automatic handoff needs manual send', `${agent} could not accept the task at launch. Review the staged brief and send it when ready.`);
       } else {
         toast.info('Handoff submission could not be confirmed', `Check the receiving ${agent} session before resending anything. The provider may already be running. Automatic retry is off.`);
       }
-    } catch {
-      toast.info('Automatic handoff was not completed', 'The one-time switch is off. Check the source session and hand off manually.');
+    } catch (error) {
+      // prepareAutoHandoff never throws after crossing the native dispatch boundary.
+      // UI/notification failures after a result cannot erase unresolved recovery.
+      if (outcome !== 'pending') return;
+      forgetRecovery(claimed.recoveryId);
+      toast.info('Automatic handoff was not completed', error instanceof Error && /recovery task|shared memory/.test(error.message)
+        ? `${error.message} The one-time switch is off. Review the task before trying again.`
+        : 'The one-time switch is off. Check the source session and hand off manually.');
     } finally {
-      if (useAutoHandoffStore.getState().armed[id] === claimed) useAutoHandoffStore.getState().disarm(id);
+      if (useAutoHandoffStore.getState().armed[id] === claimed) {
+        useAutoHandoffStore.setState(state => {
+          const { [id]: _removed, ...armed } = state.armed;
+          return { armed };
+        });
+      }
       preparing = null;
     }
     return;

@@ -27,6 +27,7 @@ const observation = (overrides: Partial<CheckObservation> = {}): CheckObservatio
 });
 
 beforeEach(() => {
+  localStorage.clear();
   vi.clearAllMocks();
   Object.assign(checks, { command: 'node --test', busy: false, error: '', latest: null, previous: null, output: '' });
   checks.appendTo.mockReset().mockImplementation(brief => brief);
@@ -55,6 +56,18 @@ it('sends the edited brief to the selected agent', async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Open agent with brief' }));
   await waitFor(() => expect(launchHandoff).toHaveBeenCalledWith('one', 'codex', 'My decisions and next steps', 'same'));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
+});
+
+it('discloses local task persistence and reports checkpoint storage failure without arming', async () => {
+  render(<HandoffModal sourceId="one" onClose={() => {}} />);
+  await screen.findByDisplayValue('Original task');
+  expect(screen.getByText(/Arming saves this exact task/).textContent).toContain('Recovery only restores a draft');
+  const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage unavailable'); });
+  fireEvent.click(screen.getByRole('button', { name: 'Arm switch to Codex' }));
+  expect(screen.getByRole('alert').textContent).toContain('Could not save the local recovery task');
+  expect(useAutoHandoffStore.getState().armed).toEqual({});
+  expect(launchHandoff).not.toHaveBeenCalled();
+  storage.mockRestore();
 });
 
 it('restores the planned receiver and locks the actual source', async () => {
@@ -287,10 +300,10 @@ it.each(['passed', 'failed'] as const)('offers an unchecked automatic rerun for 
   const rerun = screen.getByRole('checkbox', { name: /Rerun this check after automatic continuation/ }) as HTMLInputElement;
   expect(rerun.checked).toBe(false);
   fireEvent.click(screen.getByRole('button', { name: 'Arm switch to Codex' }));
-  expect(arm).toHaveBeenLastCalledWith('one', 'codex', undefined, automaticTask);
+  expect(arm).toHaveBeenLastCalledWith('one', 'codex', undefined, automaticTask, []);
   fireEvent.click(rerun);
   fireEvent.click(screen.getByRole('button', { name: 'Arm switch to Codex' }));
-  expect(arm).toHaveBeenLastCalledWith('one', 'codex', 'node --test', automaticTask);
+  expect(arm).toHaveBeenLastCalledWith('one', 'codex', 'node --test', automaticTask, []);
 });
 
 it.each([

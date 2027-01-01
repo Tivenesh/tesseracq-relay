@@ -69,9 +69,11 @@ it.each([['claude', 'codex'], ['codex', 'claude']] as const)('polls %s fresh ref
   native.mockImplementation((command) => command === 'get_usage_limits' ? pending.promise : Promise.resolve(null));
   renderHook(useUsageLimits);
   expect(useAutoHandoffStore.getState().arm('source', to)).toBe(true);
+  const recoveryId = useAutoHandoffStore.getState().armed.source.recoveryId;
+  expect(recoveryId).toBeTruthy();
   const limits = refusal();
   await settleRefusal(pending, { source: limits });
-  await waitFor(() => expect(prepare).toHaveBeenCalledExactlyOnceWith('source', to, expect.any(Function), undefined, continuationTask));
+  await waitFor(() => expect(prepare).toHaveBeenCalledExactlyOnceWith('source', to, expect.any(Function), undefined, continuationTask, [], recoveryId));
   expect(useUsageLimitStore.getState().byId.source).toEqual(limits);
   expect(send).not.toHaveBeenCalled();
 });

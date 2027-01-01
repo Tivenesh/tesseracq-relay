@@ -6,6 +6,7 @@ import { handoffReceiverFor } from '../lib/handoffReceiver';
 import { HANDOFF_COMMANDS, useHandoffChecks, type CheckObservation } from '../lib/handoffChecks';
 import { initialContinuationTask, useAutoHandoffStore, validateContinuationTask } from '../lib/autoHandoff';
 import { readProjectMemory } from '../lib/projectMemory';
+import { isMemorySelectionCurrent, type MemoryHit } from '../lib/sharedMemory';
 import { sessionDisplayName } from '../lib/sessionContext';
 import { reportInvokeFailure } from '../lib/errorReporter';
 import { useTerminalStore } from '../store/terminalStore';
@@ -18,6 +19,7 @@ import { RelaySculpture } from './relay/RelaySculpture';
 import { Modal } from './ui/Modal';
 import { Button } from './ui/Button';
 import { ProjectMemory } from './ProjectMemory';
+import { SharedMemory } from './SharedMemory';
 import './HandoffModal.css';
 
 const checkLabels: Record<CheckObservation['status'], string> = {
@@ -49,6 +51,7 @@ export function HandoffModal({ sourceId, onClose }: { sourceId: string; onClose:
   const [worktree, setWorktree] = useState<HandoffWorktree>('same');
   const [agent, setAgent] = useState<AgentKind>(() => armed?.target ?? handoffReceiverFor(sourceId, sourceAgent));
   const [continuationTask, setContinuationTask] = useState(() => armed?.continuationTask ?? initialContinuationTask(sourceId));
+  const [memoryHits, setMemoryHits] = useState<MemoryHit[]>(() => armed?.memoryHits.map(hit => ({ ...hit })) ?? []);
   const continuationTaskError = validateContinuationTask(continuationTask);
   const [brief, setBrief] = useState('');
   const [evidence, setEvidence] = useState('');
@@ -117,7 +120,13 @@ export function HandoffModal({ sourceId, onClose }: { sourceId: string; onClose:
     setBusy(true);
     setError('');
     try {
-      const id = await launchHandoff(sourceId, agent, checks.appendTo(withVerificationEvidence(brief, evidence)), worktree);
+      if (worktree === 'same' && !isMemorySelectionCurrent(directory, continuationTask, memoryHits)) {
+        throw new Error('Selected shared memory changed. Review and select passages again before opening the agent.');
+      }
+      const text = checks.appendTo(withVerificationEvidence(brief, evidence));
+      const id = memoryHits.length && worktree === 'same'
+        ? await launchHandoff(sourceId, agent, text, worktree, { query: continuationTask, hits: memoryHits })
+        : await launchHandoff(sourceId, agent, text, worktree);
       checks.transfer(id, worktree);
       onClose();
       toast.info('Handoff prepared', 'Send the brief from the prompt editor when the new agent is ready.');
@@ -154,13 +163,14 @@ export function HandoffModal({ sourceId, onClose }: { sourceId: string; onClose:
           <h4>Switch once on a usage limit</h4>
           <p id={`handoff-auto-consent-${sourceId}`}>By arming, you allow Relay to open {receiverName} in this folder and submit the continuation once, without another send click, after a fresh usage refusal.</p>
           <p>It sends the task below, progress, changed file paths, saved project memory and check metadata. The manual brief and author notes are not included. It uses a fresh conversation and saved sign-in; launch flags are not copied. Windows may use a local prompt file.</p>
+          <p>Arming saves this exact task, folder, agent pair and selected check name locally for restart recovery. Recovery only restores a draft; it never sends or rearms automatically. Only explicitly selected shared memory passages are included in the handoff.</p>
           <p>{usageLimitsEnabled ? 'Usage-limit monitoring is on. This applies only to this source session; the receiving session is not armed.' : 'Usage-limit monitoring is off. Enable usage limits in Settings before arming.'} You can cancel before submission. Submitted work cannot be recalled.</p>
           <div className="relay-handoff-auto-task">
             <label htmlFor={`handoff-auto-task-${sourceId}`}>Automatic continuation task</label>
             <textarea id={`handoff-auto-task-${sourceId}`} value={continuationTask} disabled={busy} rows={4}
               aria-invalid={!!continuationTaskError} aria-describedby={`handoff-auto-task-help-${sourceId}${continuationTaskError ? ` handoff-auto-task-error-${sourceId}` : ''}`}
               placeholder="Write the full task and acceptance criteria. Do not include secrets."
-              onChange={event => { disarm(); setContinuationTask(event.target.value); }} />
+              onChange={event => { disarm(); setMemoryHits([]); setContinuationTask(event.target.value); }} />
             <small id={`handoff-auto-task-help-${sourceId}`}>Review the full task and acceptance criteria before arming. Relay pins this exact text. The manual brief below is separate.</small>
             {continuationTaskError && <p id={`handoff-auto-task-error-${sourceId}`} className="relay-handoff-auto-task-error" aria-live="polite">{continuationTaskError}</p>}
           </div>
@@ -177,13 +187,15 @@ export function HandoffModal({ sourceId, onClose }: { sourceId: string; onClose:
                 setError('Save or clear your project memory edits before arming the switch.');
                 return;
               }
-              if (useAutoHandoffStore.getState().arm(sourceId, agent, verifyAfterContinuation ? checks.command : undefined, continuationTask)) {
+              if (useAutoHandoffStore.getState().arm(sourceId, agent, verifyAfterContinuation ? checks.command : undefined, continuationTask, memoryHits)) {
                 setError('');
                 toast.info('Automatic switch armed', `A fresh usage refusal will open ${receiverName} and submit the continuation once. Reopen this handoff to cancel before submission.`);
-              } else setError('Could not arm the switch. Enable usage limits, wait for a bound session reading, and clear drafts, active sessions or scheduled resumes in this folder.');
+              } else setError(useAutoHandoffStore.getState().armError || 'Could not arm the switch. Enable usage limits, wait for a bound session reading, and clear drafts, active sessions or scheduled resumes in this folder.');
             }}>Arm switch to {receiverName}</Button>}
         </section>}
         {directory && <div ref={projectMemory} onChangeCapture={event => { if ((event.target as HTMLElement).tagName === 'TEXTAREA') disarm(); }}><ProjectMemory key={directory} directory={directory} disabled={busy} /></div>}
+        {directory && worktree === 'same' && <SharedMemory key={directory} directory={directory} query={continuationTask} selected={memoryHits}
+          onChange={hits => { disarm(); setMemoryHits(hits); }} disabled={busy || !!armed?.claimed} />}
         {sourceTask ? (
           <fieldset disabled={busy} className="flex flex-col gap-2 text-[13px] text-text-primary">
             <legend className="text-[12px] font-medium text-text-secondary mb-2">Worktree</legend>
@@ -192,7 +204,7 @@ export function HandoffModal({ sourceId, onClose }: { sourceId: string; onClose:
               <span>Same worktree ({sourceTask.branch})</span>
             </label>
             <label className="flex items-center gap-2.5 rounded-lg border border-seam bg-elevation-2 p-3 break-all">
-              <input type="radio" className="shrink-0 accent-[var(--accent-label)]" name="handoff-worktree" checked={worktree === 'fork'} onChange={() => { disarm(); setWorktree('fork'); }} />
+              <input type="radio" className="shrink-0 accent-[var(--accent-label)]" name="handoff-worktree" checked={worktree === 'fork'} onChange={() => { disarm(); setMemoryHits([]); setWorktree('fork'); }} />
               <span>Fork into a new task worktree from {sourceTask.branch}</span>
             </label>
             <p className="text-xs text-text-secondary">

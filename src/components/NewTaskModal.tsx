@@ -131,6 +131,7 @@ export function NewTaskModal() {
     try {
       const sessionId = await launchTask({
         repoPath, title, agent, baseBranch, branchName, titleAsPrompt,
+        ...(draft && titleAsPrompt ? { promptText: title } : {}),
         setupRunId: setupRunId.current, onPhase: setPhase,
         profile: source === 'profile' ? profile : null,
       });
@@ -182,14 +183,22 @@ export function NewTaskModal() {
         </div>
         <label className="flex flex-col gap-1 text-[12px] text-text-secondary">
           Task title
-          <input
+          {draft ? <textarea
+            autoFocus
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="e.g. Fix the login redirect loop"
+            className={`${INPUT} min-h-[84px] resize-y`}
+            rows={5}
+            disabled={busy}
+          /> : <input
             autoFocus
             value={title}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g. Fix the login redirect loop"
             className={INPUT}
             disabled={busy}
-          />
+          />}
         </label>
         <div className="flex flex-col gap-1 text-[12px] text-text-secondary">
           <div className="flex items-center justify-between">

@@ -36,6 +36,23 @@ beforeEach(() => {
 afterEach(() => { cleanup(); setCustomAgentSpecs([]); });
 
 describe('NewTaskModal home draft review', () => {
+  it('preserves an exact multiline recovery task while reviewing, editing and staging it', async () => {
+    const original = '  Finish checkout.\n\n```ts\nconst total = amount + fee;\n```\n\tKeep existing work.\n';
+    useAppStore.getState().openNewTaskModal('C:/chosen', { title: original, agent: 'codex', nextAgent: 'claude' });
+    render(<NewTaskModal />);
+    const field = screen.getByRole('textbox', { name: 'Task title' }) as HTMLTextAreaElement;
+    expect(field.tagName).toBe('TEXTAREA');
+    expect(field.value).toBe(original);
+    expect(launchTask).not.toHaveBeenCalled();
+    const edited = original + '\nRun relevant checks.\n';
+    fireEvent.change(field, { target: { value: edited } });
+    expect(field.value).toBe(edited);
+    fireEvent.click(screen.getByRole('button', { name: 'Start task' }));
+    await waitFor(() => expect(launchTask).toHaveBeenCalledWith(expect.objectContaining({
+      repoPath: 'C:/chosen', title: edited, promptText: edited, titleAsPrompt: true, agent: 'codex',
+    })));
+  });
+
   it('keeps the planned receiver through task review without opening or sending to it', async () => {
     useAppStore.getState().openNewTaskModal('C:/chosen', { title: 'Review routing', agent: 'codex', nextAgent: 'antigravity' });
     launchTask.mockImplementation(async () => {

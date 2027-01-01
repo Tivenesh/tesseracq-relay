@@ -15,6 +15,8 @@ import { useAppStore } from '../store/appStore';
 import { useAgentRegistryStore } from '../store/agentRegistryStore';
 import { useUsageLimitStore } from '../store/usageLimitStore';
 import { useToastStore } from '../store/toastStore';
+import { readRecovery, RECOVERY_PREFIX } from '../lib/relayRecovery';
+import { loadSharedMemory, saveMemoryNote, searchSharedMemory } from '../lib/sharedMemory';
 
 const directory = '/fixture/switch-worktree';
 const sourceId = 'switch-source';
@@ -104,6 +106,7 @@ it.each([['claude', 'codex'], ['codex', 'claude']] as const)('switches %s to %s 
   setAgent(from);
   expect(saveProjectMemory(directory, 'Keep the published API. Next: review the patch.', null).ok).toBe(true);
   arm(to);
+  expect(readRecovery().records).toEqual([expect.objectContaining({ stage: 'prepared', from, to, task: 'Preserve acceptance criteria' })]);
   refuse();
   await runAutoHandoffs();
   await runAutoHandoffs();
@@ -125,6 +128,7 @@ it.each([['claude', 'codex'], ['codex', 'claude']] as const)('switches %s to %s 
   expect(useToastStore.getState().toasts.some(item => item.title === 'Automatic handoff sent')).toBe(true);
   expect(useTerminalStore.getState().terminals.get(sourceId)?.config).toBe(source);
   expect(useAutoHandoffStore.getState().armed).toEqual({});
+  expect(readRecovery().records).toEqual([]);
   expect(nativeCalls('write_to_terminal')).toHaveLength(0);
   expect(nativeCalls('run_handoff_check')).toHaveLength(0);
 });
@@ -141,6 +145,7 @@ it('retains arm confirmation on modal reopen and cancels explicitly without open
   render(<HandoffModal sourceId={sourceId} onClose={() => {}} />);
   fireEvent.click(await screen.findByRole('button', { name: 'Cancel automatic switch' }));
   expect(useAutoHandoffStore.getState().armed).toEqual({});
+  expect(readRecovery().records).toEqual([]);
   refuse();
   await runAutoHandoffs();
   expect(nativeCalls('create_terminal')).toHaveLength(0);
@@ -344,6 +349,7 @@ it.each(['staged', 'uncertain'] as const)('opens a manual editor only for explic
     expect(close).not.toHaveBeenCalled();
   }
   expect(useAutoHandoffStore.getState().armed).toEqual({});
+  expect(readRecovery().records).toEqual([expect.objectContaining({ stage: 'dispatching' })]);
 });
 
 it('cancels from the preparing state before native submission', async () => {
@@ -362,6 +368,127 @@ it('cancels from the preparing state before native submission', async () => {
   await act(async () => { files.resolve(changes); await switching; });
   expect(nativeCalls('create_terminal')).toHaveLength(0);
   expect(useAutoHandoffStore.getState().armed).toEqual({});
+  expect(readRecovery().records).toEqual([]);
+});
+
+it('writes the dispatch checkpoint before native invocation and retains it after cancellation with uncertain confirmation', async () => {
+  const nativeCreate = deferred<TerminalConfig>();
+  const normal = vi.mocked(invoke).getMockImplementation()!;
+  vi.mocked(invoke).mockImplementation((command, args, options) => {
+    if (command === 'create_terminal') {
+      expect(readRecovery().records).toEqual([expect.objectContaining({ stage: 'dispatching', dispatchAt: now })]);
+      return nativeCreate.promise;
+    }
+    return normal(command, args, options);
+  });
+  arm();
+  refuse();
+  const running = runAutoHandoffs();
+  await waitFor(() => expect(nativeCalls('create_terminal')).toHaveLength(1));
+  useAutoHandoffStore.getState().disarm(sourceId);
+  expect(readRecovery().records).toHaveLength(1);
+  nativeCreate.resolve({ ...source, id: 'uncertain-receiver', agent: 'codex' });
+  await running;
+  expect(readRecovery().records[0].stage).toBe('dispatching');
+  await runAutoHandoffs();
+  expect(nativeCalls('create_terminal')).toHaveLength(1);
+});
+
+it('does not invoke the provider when the dispatch checkpoint write fails', async () => {
+  arm();
+  const setItem = Storage.prototype.setItem;
+  const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(function (this: Storage, key, value) {
+    if (key.startsWith(RECOVERY_PREFIX) && value.includes('dispatching')) throw new Error('Storage unavailable');
+    return setItem.call(this, key, value);
+  });
+  refuse();
+  await runAutoHandoffs();
+  storage.mockRestore();
+  expect(nativeCalls('create_terminal')).toHaveLength(0);
+  expect(useAutoHandoffStore.getState().armed).toEqual({});
+  expect(useToastStore.getState().toasts.some(item => item.message?.includes('Could not update the recovery task'))).toBe(true);
+});
+
+it('never rearms a retained checkpoint after in-memory state is lost', async () => {
+  arm();
+  useAutoHandoffStore.setState({ armed: {} });
+  refuse();
+  await runAutoHandoffs();
+  expect(readRecovery().records).toHaveLength(1);
+  expect(nativeCalls('create_terminal')).toHaveLength(0);
+});
+
+it('pins explicitly selected citations across dialog reopen and sends that exact passage once', async () => {
+  expect(saveMemoryNote(directory, { title: 'Acceptance decision', text: '# Criteria\nAcceptance criteria must preserve the published API.' }, null).ok).toBe(true);
+  const selected = searchSharedMemory(directory, 'Preserve acceptance criteria');
+  const view = render(<HandoffModal sourceId={sourceId} onClose={() => {}} />);
+  await screen.findByRole('button', { name: 'Arm switch to Codex' });
+  fireEvent.click(screen.getByText('Shared knowledge'));
+  const include = screen.getByRole('checkbox', { name: /Include Acceptance decision/ });
+  expect((include as HTMLInputElement).checked).toBe(false);
+  fireEvent.click(include);
+  const armButton = screen.getByRole('button', { name: 'Arm switch to Codex' });
+  await waitFor(() => expect((armButton as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(armButton);
+  expect(useAutoHandoffStore.getState().armed[sourceId].memoryHits).toEqual(selected);
+  view.unmount();
+  const reopened = render(<HandoffModal sourceId={sourceId} onClose={() => {}} />);
+  fireEvent.click(screen.getByText('Shared knowledge'));
+  expect((screen.getByRole('checkbox', { name: /Include Acceptance decision/ }) as HTMLInputElement).checked).toBe(true);
+  reopened.unmount();
+  refuse();
+  await runAutoHandoffs();
+  expect(submittedBrief()).toContain(selected[0].citation);
+  expect(submittedBrief()).toContain(selected[0].text.replace(/\n/g, '\\n'));
+  expect(nativeCalls('create_terminal')).toHaveLength(1);
+});
+
+it('does not replace pinned passages with edited sources while the dialog is closed', async () => {
+  expect(saveMemoryNote(directory, { title: 'Acceptance decision', text: 'Preserve acceptance criteria in the published API.' }, null).ok).toBe(true);
+  const hits = searchSharedMemory(directory, 'Preserve acceptance criteria');
+  expect(useAutoHandoffStore.getState().arm(sourceId, 'codex', undefined, 'Preserve acceptance criteria', hits)).toBe(true);
+  hits[0].text = 'Caller mutation must not change the pinned evidence.';
+  expect(useAutoHandoffStore.getState().armed[sourceId].memoryHits[0].text).toBe('Preserve acceptance criteria in the published API.');
+  const library = loadSharedMemory(directory);
+  expect(saveMemoryNote(directory, { id: library.sources[0].id, title: 'Acceptance decision', text: 'New acceptance criteria were never approved.' }, library.revision).ok).toBe(true);
+  refuse();
+  await runAutoHandoffs();
+  expect(nativeCalls('create_terminal')).toHaveLength(0);
+  expect(readRecovery().records).toEqual([]);
+});
+
+it('stages explicitly selected memory with the edited manual brief without submitting a prompt', async () => {
+  expect(saveMemoryNote(directory, { title: 'Acceptance decision', text: 'Preserve acceptance criteria in the published API.' }, null).ok).toBe(true);
+  const view = render(<HandoffModal sourceId={sourceId} onClose={() => {}} />);
+  await screen.findByRole('button', { name: 'Arm switch to Codex' });
+  fireEvent.click(screen.getByText('Shared knowledge'));
+  fireEvent.click(screen.getByRole('checkbox', { name: /Include Acceptance decision/ }));
+  fireEvent.change(screen.getByLabelText('Handoff brief'), { target: { value: '  Exact manual request.\nKeep this whitespace.  ' } });
+  const open = screen.getByRole('button', { name: 'Open agent with brief' });
+  await waitFor(() => expect((open as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(open);
+  await waitFor(() => expect(useAppStore.getState().promptDrafts[receiverId()]).toContain('Preserve acceptance criteria in the published API.'));
+  expect(useAppStore.getState().promptDrafts[receiverId()]).toContain('  Exact manual request.\nKeep this whitespace.  ');
+  const request = (nativeCalls('create_terminal')[0][1] as { request: { initial_prompt: unknown } }).request;
+  expect(request.initial_prompt).toBeNull();
+  expect(nativeCalls('write_to_terminal')).toHaveLength(0);
+  expect(readRecovery().records).toEqual([]);
+  view.unmount();
+});
+
+it('disarms and clears selected passages when the exact continuation task is edited', async () => {
+  expect(saveMemoryNote(directory, { title: 'Acceptance decision', text: 'Preserve acceptance criteria in the published API.' }, null).ok).toBe(true);
+  render(<HandoffModal sourceId={sourceId} onClose={() => {}} />);
+  fireEvent.click(await screen.findByText('Shared knowledge'));
+  fireEvent.click(screen.getByRole('checkbox', { name: /Include Acceptance decision/ }));
+  const button = screen.getByRole('button', { name: 'Arm switch to Codex' });
+  await waitFor(() => expect((button as HTMLButtonElement).disabled).toBe(false));
+  fireEvent.click(button);
+  expect(useAutoHandoffStore.getState().armed[sourceId].memoryHits).toHaveLength(1);
+  fireEvent.change(screen.getByRole('textbox', { name: 'Automatic continuation task' }), { target: { value: 'A different task with acceptance criteria.' } });
+  expect(useAutoHandoffStore.getState().armed).toEqual({});
+  expect(readRecovery().records).toEqual([]);
+  expect((screen.getByRole('checkbox', { name: /Include Acceptance decision/ }) as HTMLInputElement).checked).toBe(false);
 });
 
 it('arms only the exact opted-in current check and does not check before receiver activity', async () => {

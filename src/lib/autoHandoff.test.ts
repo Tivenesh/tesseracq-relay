@@ -7,10 +7,11 @@ import { prepareAutoHandoff, type AutoHandoffResult } from './handoff';
 import { useAppStore } from '../store/appStore';
 import { useTerminalStore, type TerminalConfig } from '../store/terminalStore';
 import { useUsageLimitStore } from '../store/usageLimitStore';
-import { useToastStore } from '../store/toastStore';
+import { toast, useToastStore } from '../store/toastStore';
 import { clearTerminalActivity, markTerminalSubmission } from './terminalActivity';
 import { AUTO_HANDOFF_FRESH_MS, autoHandoffInFlight, disarmAllAutoHandoffs, markResumeInFlight, runAutoHandoffs, useAutoHandoffStore, initialContinuationTask, validateContinuationTask } from './autoHandoff';
 import type { SessionLimits } from './usageLimits';
+import { readRecovery } from './relayRecovery';
 
 const NOW = Date.parse('2027-01-01T10:00:00Z');
 const prepare = vi.mocked(prepareAutoHandoff);
@@ -47,6 +48,7 @@ function arm(target: 'claude' | 'codex' = 'codex') {
 }
 
 beforeEach(() => {
+  localStorage.clear();
   vi.useFakeTimers();
   vi.setSystemTime(NOW);
   disarmAllAutoHandoffs();
@@ -74,7 +76,7 @@ describe('one-time automatic handoff', () => {
     refuse();
     await runAutoHandoffs();
     await runAutoHandoffs();
-    expect(prepare).toHaveBeenCalledExactlyOnceWith('source', target, expect.any(Function), undefined, defaultTask);
+    expect(prepare).toHaveBeenCalledExactlyOnceWith('source', target, expect.any(Function), undefined, defaultTask, [], expect.any(String));
     expect(useAutoHandoffStore.getState().armed).toEqual({});
     expect(useToastStore.getState().toasts.some((t) => t.type === 'success')).toBe(true);
   });
@@ -283,7 +285,7 @@ describe('one-time automatic handoff', () => {
     vi.setSystemTime(NOW + 1000);
     refuse();
     await runAutoHandoffs();
-    expect(prepare).toHaveBeenCalledExactlyOnceWith('source', 'codex', expect.any(Function), 'node --test', defaultTask);
+    expect(prepare).toHaveBeenCalledExactlyOnceWith('source', 'codex', expect.any(Function), 'node --test', defaultTask, [], expect.any(String));
   });
 
   it.each(['staged', 'uncertain'] as const)('reports %s without claiming delivery or retrying', async delivery => {
@@ -356,7 +358,7 @@ describe('one-time automatic handoff', () => {
     vi.setSystemTime(NOW + 1000);
     refuse();
     await runAutoHandoffs();
-    expect(prepare).toHaveBeenCalledExactlyOnceWith('source', 'codex', expect.any(Function), 'node --test', laterRequest);
+    expect(prepare).toHaveBeenCalledExactlyOnceWith('source', 'codex', expect.any(Function), 'node --test', laterRequest, [], expect.any(String));
   });
 
   it.each([
@@ -376,4 +378,59 @@ describe('one-time automatic handoff', () => {
     expect(useAutoHandoffStore.getState().armed.source.continuationTask).toBe(task);
   });
 
+});
+
+describe('durable automatic handoff consent', () => {
+  it('saves the exact task and opt-in check synchronously before arming, then removes on explicit cancellation', () => {
+    const task = '  Fix the later request.\nPreserve every criterion.  ';
+    expect(useAutoHandoffStore.getState().arm('source', 'codex', 'node --test', task)).toBe(true);
+    expect(readRecovery().records).toEqual([expect.objectContaining({ task, directory: '/repo', from: 'claude', to: 'codex', check: 'node --test', stage: 'prepared' })]);
+    useAutoHandoffStore.getState().disarm('source');
+    expect(readRecovery().records).toEqual([]);
+  });
+
+  it('refuses to arm and explains when the checkpoint cannot be written', () => {
+    const storage = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('Storage unavailable'); });
+    expect(useAutoHandoffStore.getState().arm('source', 'codex')).toBe(false);
+    expect(useAutoHandoffStore.getState().armed).toEqual({});
+    expect(useAutoHandoffStore.getState().armError).toContain('Could not save the local recovery task');
+    storage.mockRestore();
+    expect(readRecovery().records).toEqual([]);
+  });
+
+  it.each(['staged', 'uncertain'] as const)('keeps the checkpoint after %s, including normal cleanup', async delivery => {
+    arm();
+    const recoveryId = useAutoHandoffStore.getState().armed.source.recoveryId;
+    refuse();
+    prepare.mockResolvedValue({ receiverId: 'receiver', delivery });
+    await runAutoHandoffs();
+    disarmAllAutoHandoffs();
+    expect(useAutoHandoffStore.getState().armed).toEqual({});
+    expect(readRecovery().records.map(record => record.id)).toEqual([recoveryId]);
+  });
+
+  it('retains uncertain recovery even if its notification fails', async () => {
+    arm();
+    refuse();
+    prepare.mockResolvedValue({ delivery: 'uncertain' });
+    const notice = vi.spyOn(toast, 'info').mockImplementation(() => { throw new Error('Notification unavailable'); });
+    await runAutoHandoffs();
+    expect(readRecovery().records).toHaveLength(1);
+    expect(useAutoHandoffStore.getState().armed).toEqual({});
+    notice.mockRestore();
+  });
+
+  it('removes the checkpoint after confirmed delivery or a known pre-dispatch failure', async () => {
+    arm();
+    refuse();
+    await runAutoHandoffs();
+    expect(readRecovery().records).toEqual([]);
+    vi.setSystemTime(NOW + 2000);
+    arm();
+    vi.setSystemTime(NOW + 3000);
+    refuse();
+    prepare.mockRejectedValue(new Error('Cancelled before dispatch'));
+    await runAutoHandoffs();
+    expect(readRecovery().records).toEqual([]);
+  });
 });
