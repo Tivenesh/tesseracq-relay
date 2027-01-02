@@ -1,10 +1,11 @@
+import { invoke } from '@tauri-apps/api/core';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { normalizeProjectMemoryDirectory } from '../lib/projectMemory';
 import {
-  clearSharedMemory, importMemorySnapshots, isMemorySelectionCurrent, loadSharedMemory,
+  clearSharedMemory, clearMemoryProvider, importMemorySnapshots, isMemorySelectionCurrent, loadSharedMemory,
   MEMORY_IMPORT_COUNT, MEMORY_PASSAGE_LIMIT, MEMORY_SELECTION_LIMIT, MEMORY_SOURCE_LIMIT,
-  removeMemorySource, saveMemoryNote, searchSharedMemory, SHARED_MEMORY_EVENT, sharedMemoryStorageKey,
-  type MemoryHit, type MemoryLibrary, type MemorySource,
+  removeMemorySource, saveMemoryNote, searchSharedMemory, searchSemanticMemory, syncMemorySnapshots, SHARED_MEMORY_EVENT, sharedMemoryStorageKey,
+  type MemoryHit, type MemoryLibrary, type MemorySource, type MemoryProvider, type MemorySnapshot, type SemanticMemoryResult,
 } from '../lib/sharedMemory';
 import { Button } from './ui/Button';
 import './SharedMemory.css';
@@ -40,20 +41,30 @@ function SharedMemoryEditor({ directory, query, selected, onChange, disabled = f
   const [message, setMessage] = useState('');
   const [conflict, setConflict] = useState(false);
   const [reading, setReading] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const [semantic, setSemantic] = useState<{ query: string; revision: string | null; result: SemanticMemoryResult } | null>(null);
   const alive = useRef(true);
+  const requestEpoch = useRef(0);
   const current = useRef({ library, title, text, editing, selected, query, onChange, disabled });
   current.current = { library, title, text, editing, selected, query, onChange, disabled };
   const help = useId();
   const dirty = !!title || !!text;
   const selectionCurrent = isMemorySelectionCurrent(directory, query, selected);
-  const matches = useMemo(() => searchSharedMemory(directory, query), [directory, query, library.revision]);
+  const keywordMatches = useMemo(() => searchSharedMemory(directory, query), [directory, query, library.revision]);
+  const semanticCurrent = semantic?.query === query && semantic.revision === library.revision ? semantic.result : null;
+  const matches = semanticCurrent?.hits ?? keywordMatches;
   const visible = [...(selectionCurrent ? selected : []), ...matches].filter((hit, index, all) => all.findIndex(item => item.id === hit.id) === index);
-  const locked = disabled || reading || !library.available;
+  const locked = disabled || reading || searching || !library.available;
 
   useEffect(() => {
     alive.current = true;
     return () => { alive.current = false; };
   }, []);
+
+  useEffect(() => {
+    requestEpoch.current += 1;
+    setSemantic(null);
+  }, [query, disabled, library.revision]);
 
   useEffect(() => {
     if (selected.length && !selectionCurrent) {
@@ -137,21 +148,84 @@ function SharedMemoryEditor({ directory, query, selected, onChange, disabled = f
     } finally { if (alive.current) setReading(false); }
   };
 
+  const stillCurrent = (revision: string | null, requestedQuery: string, epoch: number) => alive.current && requestEpoch.current === epoch && !current.current.disabled
+    && current.current.query === requestedQuery && loadSharedMemory(directory).revision === revision;
+
+  const semanticSearch = async () => {
+    if (locked || conflict || library.error || !query.trim()) return;
+    const revision = library.revision;
+    const requestedQuery = query;
+    const epoch = requestEpoch.current;
+    setSearching(true); setError(''); setMessage('');
+    try {
+      const result = await searchSemanticMemory(directory, requestedQuery);
+      if (stillCurrent(revision, requestedQuery, epoch)) {
+        setSemantic({ query: requestedQuery, revision, result });
+      }
+    } catch (failure) {
+      if (stillCurrent(revision, requestedQuery, epoch)) {
+        setSemantic(null);
+        setError(`Local semantic search unavailable. Keyword search still works. ${String(failure instanceof Error ? failure.message : failure)}`);
+      }
+    } finally { if (alive.current) setSearching(false); }
+  };
+
+  const refreshProvider = async (kind: MemoryProvider, choose = false) => {
+    if (locked || conflict || dirty || library.error) return;
+    const revision = library.revision;
+    const requestedQuery = query;
+    const epoch = requestEpoch.current;
+    setReading(true); setError(''); setMessage('');
+    try {
+      const response = await invoke<{ root: string; items: MemorySnapshot[]; skipped: number }>('relay_read_sources', { directory, query: Array.from(query).slice(0, 6000).join(''), kind, choose });
+      if (!stillCurrent(revision, requestedQuery, epoch)) return;
+      if (!response || typeof response.root !== 'string' || !Array.isArray(response.items) || !Number.isInteger(response.skipped) || response.skipped < 0) throw new Error('Invalid linked snapshot response. Saved sources were kept.');
+      if (accepted(syncMemorySnapshots(directory, kind, response.root, response.items, revision), `${kind === 'obsidian' ? 'Obsidian' : 'Graphify'} snapshots refreshed: ${response.items.length} sources; ${response.skipped} skipped. Obsolete linked snapshots removed; manual notes kept. Review passages again.`)) onChange([]);
+    } catch (failure) {
+      if (stillCurrent(revision, requestedQuery, epoch)) setError(String(failure instanceof Error ? failure.message : failure));
+    } finally { if (alive.current) setReading(false); }
+  };
+
+  const disconnectObsidian = async () => {
+    if (locked || conflict || dirty || library.error) return;
+    const revision = library.revision;
+    setReading(true); setError(''); setMessage('');
+    try {
+      await invoke('relay_disconnect_sources', { directory, kind: 'obsidian' });
+      // Revocation must also clear the snapshots, even if the task changed while native IPC was pending.
+      const result = clearMemoryProvider(directory, 'obsidian', revision);
+      if (!alive.current) return;
+      accepted(result, 'Obsidian disconnected. Its linked snapshots were removed; manual notes kept.');
+      if (result.ok) current.current.onChange([]);
+      else setError(`Obsidian folder access was disconnected. Saved snapshots could not be removed: ${result.error} Remove linked snapshots explicitly.`);
+    } catch (failure) {
+      if (alive.current) setError(String(failure instanceof Error ? failure.message : failure));
+    } finally { if (alive.current) setReading(false); }
+  };
+
   return (
     <details className="relay-shared-memory">
       <summary><span>Shared knowledge</span><span className="relay-shared-memory-status">{selected.length && selectionCurrent ? `${selected.length}/${MEMORY_SELECTION_LIMIT} selected` : `${library.sources.length} local sources`}</span></summary>
       <div className="relay-shared-memory-body">
-        <p id={help}>Local search across notes for this exact folder. Import Markdown or text snapshots, including Obsidian notes. Files are copied here; the original vault is never watched. Only passages you select are included in same-folder handoffs and may reach the receiving provider when sent. Keep secrets out; detection can miss them.</p>
+        <p id={help}>Notes stay local to this exact folder; the original vault is never watched. Only selected passages enter a draft or same-folder handoff and may reach the receiving provider when sent. Keep secrets out; detection can miss them.</p>
         <fieldset disabled={locked} aria-describedby={help}>
           <div className="relay-shared-memory-heading"><strong>Library</strong><span>{library.sources.length}/20 sources</span></div>
+          <div className="relay-shared-memory-actions relay-shared-memory-connectors">
+            <Button size="sm" variant="ghost" disabled={conflict || dirty || !!library.error} onClick={() => { void refreshProvider('obsidian', true); }}>Link Obsidian folder</Button>
+            <Button size="sm" variant="ghost" disabled={conflict || dirty || !!library.error} onClick={() => { void refreshProvider('obsidian'); }}>Refresh Obsidian</Button>
+            <Button size="sm" variant="ghost" disabled={conflict || dirty || !!library.error} onClick={() => { void disconnectObsidian(); }}>Disconnect Obsidian</Button>
+            <Button size="sm" variant="ghost" disabled={conflict || dirty || !!library.error || !query.trim()} onClick={() => { void refreshProvider('graphify'); }}>Refresh Graphify</Button>
+          </div>
+          <p>Snapshots update only when requested. Obsidian reads up to 8 direct Markdown files from your chosen folder. Graphify copies matching symbols and relationships using the first 6000 task characters. Refresh removes obsolete linked snapshots and keeps manual notes. Limits: 24000 characters/source, 120000 total. No background indexing.</p>
           <label className="relay-shared-memory-import">Import Markdown or text snapshots
             <input type="file" accept=".md,.txt,text/plain,text/markdown" multiple disabled={conflict || !!library.error} onChange={event => { void importFiles(event.currentTarget); }} />
           </label>
           {reading && <p role="status">Reading snapshots…</p>}
           {!!library.sources.length && <ul className="relay-shared-memory-sources" aria-label="Saved knowledge sources">
             {library.sources.map(source => <li key={source.id}>
-              <span><strong>{source.title}</strong><small>{source.fileName ? 'Imported snapshot' : 'Pasted note'} · {source.text.length} characters</small></span>
-              <Button size="sm" variant="ghost" disabled={conflict || dirty} aria-label={`Replace ${source.title}`} onClick={() => replace(source)}>Replace</Button>
+              <span><strong>{source.title}</strong><small>{source.provider ? `${source.provider === 'obsidian' ? 'Obsidian' : 'Graphify'} linked snapshot` : source.fileName ? 'Imported snapshot' : 'Pasted note'} · {source.text.length} characters</small></span>
+              {source.provider && <small title={source.root} className="relay-shared-memory-origin">{source.root}</small>}
+              {!source.provider && <Button size="sm" variant="ghost" disabled={conflict || dirty} aria-label={`Replace ${source.title}`} onClick={() => replace(source)}>Replace</Button>}
               <Button size="sm" variant="ghost" disabled={conflict || dirty} aria-label={`Remove ${source.title}`} onClick={() => { if (!locked) accepted(removeMemorySource(directory, source.id, library.revision), 'Source removed.'); }}>Remove</Button>
             </li>)}
           </ul>}
@@ -166,7 +240,13 @@ function SharedMemoryEditor({ directory, query, selected, onChange, disabled = f
             </div>
           </details>
           <div className="relay-shared-memory-heading"><strong>Matches for current task</strong><span>Choose up to {MEMORY_SELECTION_LIMIT}</span></div>
-          <p className="relay-shared-memory-hint">Local BM25 search · passages up to {MEMORY_PASSAGE_LIMIT} characters · nothing selected automatically.</p>
+          <div className="relay-shared-memory-actions">
+            <Button size="sm" variant="ghost" disabled={conflict || !!library.error || !query.trim()} onClick={() => { void semanticSearch(); }}>Search by meaning locally</Button>
+          </div>
+          <p className="relay-shared-memory-hint">{semanticCurrent ? 'Local semantic + keyword ranking' : 'Offline keyword search'} · Local MiniLM + Qdrant needs one-time setup. On click: first 256 passages, 6000 query characters; semantic scores below 0.25 excluded. No cloud request or automatic send.</p>
+          {searching && <p role="status">Searching locally…</p>}
+          {semanticCurrent && <p role="status">Local semantic + keyword search complete. {semanticCurrent.indexed}/{semanticCurrent.total} passages searched; {semanticCurrent.cached} cached.{semanticCurrent.queryLimited && ' Only the first 6000 query characters were used.'}{semanticCurrent.indexed < semanticCurrent.total && ' Passage limit reached: later passages remain available in keyword search.'}</p>}
+          <p className="relay-shared-memory-hint">Review up to {MEMORY_SELECTION_LIMIT} passages of {MEMORY_PASSAGE_LIMIT} characters. Nothing selected automatically.</p>
           {!visible.length && <p className="relay-shared-memory-empty">{query.trim() ? 'No matching passages. Add a relevant source or update the task.' : 'Enter the handoff task to find matching passages.'}</p>}
           <div className="relay-shared-memory-matches">
             {visible.map(hit => {

@@ -32,6 +32,7 @@ mod sync_privacy;
 mod tasks;
 mod races;
 mod handoff_checks;
+mod relay_memory;
 mod pull_requests;
 mod browser;
 mod insight_parse;
@@ -300,6 +301,9 @@ fn main() {
             races::cancel_race_check,
             handoff_checks::run_handoff_check,
             handoff_checks::cancel_handoff_check,
+            relay_memory::relay_semantic_search,
+            relay_memory::relay_read_sources,
+            relay_memory::relay_disconnect_sources,
             tasks::get_task_setup_command,
             tasks::set_task_setup_command,
             tasks::run_task_setup,

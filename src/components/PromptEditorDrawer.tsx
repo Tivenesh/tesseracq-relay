@@ -21,6 +21,8 @@ import { drawerMotion, stationaryMotion } from '../lib/motionTokens';
 import { RelayMotionSurface, useRelayReducedMotion } from './ui/RelayMotion';
 import { writePromptToTerminal } from '../lib/promptSend';
 import { insertIntoPromptBar } from '../lib/terminalFocus';
+import { SharedMemory } from './SharedMemory';
+import { formatMemoryContext, isMemorySelectionCurrent, type MemoryHit } from '../lib/sharedMemory';
 
 // Mirrors the backend Snippet shape (see SnippetsModal.tsx / commands.rs).
 interface Snippet {
@@ -60,6 +62,9 @@ export function PromptEditorDrawer() {
   const [targetId, setTargetId] = useState<string | null>(null);
   const [side, setSide] = useState<SidePanel>('none');
   const [busy, setBusy] = useState(false);
+  const [selectedMemory, setSelectedMemory] = useState<MemoryHit[]>([]);
+  const targetTerminal = targetId ? terminals.get(targetId) : undefined;
+  const memoryDirectory = targetTerminal?.config.working_directory ?? '';
 
   const [hints, setHints] = useState<HintCategory[]>([]);
   const [snippets, setSnippets] = useState<Snippet[]>([]);
@@ -98,13 +103,14 @@ export function PromptEditorDrawer() {
     const cleanSeed = seed && !looksLikePastePlaceholder(seed) ? seed : '';
     const draft = id ? useAppStore.getState().promptDrafts[id] ?? '' : '';
     const initial = cleanSeed || draft;
+    setSelectedMemory([]);
     setTargetId(id);
     setContent(initial);
     draftOwnerRef.current = id;
     setSavingSnippet(false);
     setSnippetTitle('');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, seedTargetId]);
 
   // Lazy-load guide + snippets the first time the side panel is shown.
   useEffect(() => {
@@ -137,6 +143,7 @@ export function PromptEditorDrawer() {
       useAppStore.getState().setPromptDraft(draftOwnerRef.current, content);
     }
     const draft = nextId ? useAppStore.getState().promptDrafts[nextId] ?? '' : '';
+    setSelectedMemory([]);
     setTargetId(nextId);
     setContent(draft);
     draftOwnerRef.current = nextId;
@@ -253,6 +260,22 @@ export function PromptEditorDrawer() {
     }
   };
 
+  const addMemoryToDraft = () => {
+    const actualTarget = targetId ? useTerminalStore.getState().terminals.get(targetId) : undefined;
+    if (busy || !open || !targetId || draftOwnerRef.current !== targetId || !actualTarget || actualTarget.isShellTerminal
+      || actualTarget.scriptParentId || actualTarget.config.working_directory !== memoryDirectory
+      || !selectedMemory.length || !isMemorySelectionCurrent(memoryDirectory, content, selectedMemory)) {
+      setSelectedMemory([]);
+      toast.error('Review shared knowledge again', 'The target, task or source changed. Select current passages before adding them.');
+      return;
+    }
+    const context = formatMemoryContext(selectedMemory);
+    if (!context) { setSelectedMemory([]); return; }
+    handleContentChange(content + context);
+    setSelectedMemory([]);
+    toast.success('Knowledge added to draft', 'Review the cited passages before using Insert or Send. Nothing was sent.');
+  };
+
   const handleSaveSnippet = async () => {
     const title = snippetTitle.trim();
     if (!title || !content.trim()) return;
@@ -362,6 +385,8 @@ export function PromptEditorDrawer() {
                     Target terminal
                   </label>
                   <select
+                    aria-label="Target terminal"
+                    disabled={busy}
                     value={targetId ?? ''}
                     onChange={(e) => handleChangeTarget(e.target.value || null)}
                     className="mt-1 w-full bg-bg-primary text-text-primary text-[13px] px-2 py-1.5 rounded ring-1 ring-seam-strong"
@@ -514,6 +539,16 @@ export function PromptEditorDrawer() {
               )}
             </div>
 
+            {targetTerminal && !targetTerminal.isShellTerminal && !targetTerminal.scriptParentId && (
+              <div className="relay-prompt-memory" key={targetId}>
+                <SharedMemory directory={memoryDirectory} query={content} selected={selectedMemory} onChange={setSelectedMemory} disabled={busy} />
+                <button type="button" onClick={addMemoryToDraft}
+                  disabled={busy || !selectedMemory.length || !isMemorySelectionCurrent(memoryDirectory, content, selectedMemory)}
+                  className="px-3 py-1.5 rounded bg-fill-hover text-text-secondary hover:bg-fill-active disabled:opacity-40"
+                >Add selected knowledge to draft</button>
+              </div>
+            )}
+
             {/* Inline "save as snippet" row */}
             {savingSnippet && (
               <div className="px-4 py-2 border-t border-seam flex items-center gap-2">
@@ -565,7 +600,7 @@ export function PromptEditorDrawer() {
                   onClick={() => inject(true)}
                   disabled={!canSubmit}
                   className="text-[12px] px-3 py-1.5 rounded bg-accent-primary text-white hover:bg-accent-primary/90 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1.5"
-                  title="Insert and submit to Claude now"
+                  title="Insert and submit to the selected agent now"
                 >
                   <Send size={13} /> Send
                 </button>

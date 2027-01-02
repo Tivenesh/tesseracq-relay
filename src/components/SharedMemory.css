@@ -40,3 +40,8 @@
 .relay-shared-memory :is(summary, input, textarea, button):focus-visible { outline: 2px solid var(--accent-label, var(--accent-primary)); outline-offset: 2px; }
 .relay-shared-memory fieldset:disabled { opacity: .6; }
 @media (max-width: 480px) { .relay-shared-memory-sources li { flex-wrap: wrap; } .relay-shared-memory-sources li > span { flex-basis: 100%; } .relay-shared-memory-status { max-width: 50%; text-align: right; } }
+
+.relay-shared-memory-connectors { margin: 0 0 6px; }
+.relay-shared-memory-origin { flex: 0 1 30%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgb(var(--text-secondary)); font-size: 9px; }
+.relay-prompt-memory { max-height: 45%; overflow: auto; padding: 0 16px; border-top: 1px solid var(--seam); }
+.relay-prompt-memory > button { margin-bottom: 10px; font-size: 11px; }
